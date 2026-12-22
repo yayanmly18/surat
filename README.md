@@ -1,6 +1,6 @@
-# DigiLetter
+# Persuratan Teknik Lingkungan
 
-DigiLetter adalah prototipe portal persuratan digital untuk mahasiswa dan administrator. Mahasiswa dapat membuat pengajuan surat dan melihat statusnya. Administrator dapat meninjau pengajuan, mengelola data yang tampil, dan melihat ringkasan laporan.
+Persuratan Teknik Lingkungan adalah prototipe portal persuratan digital untuk mahasiswa dan administrator. Mahasiswa dapat membuat pengajuan surat dan melihat statusnya. Administrator dapat meninjau pengajuan, mengelola data yang tampil, dan melihat ringkasan laporan.
 
 ## Fitur
 
@@ -21,13 +21,13 @@ DigiLetter adalah prototipe portal persuratan digital untuk mahasiswa dan admini
 
 ## Use case
 
-![Diagram use case DigiLetter](docs/diagrams/use-case.svg)
+![Diagram use case Persuratan Teknik Lingkungan](docs/diagrams/use-case.svg)
 
 ## Alur utama pengajuan surat
 
 Mahasiswa mengirim pengajuan, lalu administrator meninjau dan memberi keputusan. Mahasiswa dapat melihat status dan alasan penolakan dari riwayat surat.
 
-![Diagram alur pengajuan surat DigiLetter](docs/diagrams/flow-pengajuan.svg)
+![Diagram alur pengajuan surat Persuratan Teknik Lingkungan](docs/diagrams/flow-pengajuan.svg)
 
 ## Teknologi dan arsitektur
 

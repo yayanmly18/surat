@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
-  <title id="title">Diagram use case DigiLetter</title>
+  <title id="title">Diagram use case Persuratan Teknik Lingkungan</title>
   <desc id="desc">Mahasiswa mengelola akun, mengajukan surat, dan melacak status. Administrator meninjau surat, mengelola data mahasiswa, dan melihat laporan.</desc>
   <defs><style>
     .bg{fill:#f4f7f8}.boundary{fill:#fff;stroke:#b9c9d8;stroke-width:2}.line{stroke:#8ea1b5;stroke-width:1.6;fill:none}.actor-line{stroke:#17385f;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;fill:none}.use{fill:#edf7ef;stroke:#79b88b;stroke-width:2}.label{font:600 15px Inter,Arial,sans-serif;fill:#17283c}.small{font:700 13px Inter,Arial,sans-serif;letter-spacing:2px;fill:#617488}.title{font:800 27px Inter,Arial,sans-serif;fill:#102a4b}.actor-label{font:700 16px Inter,Arial,sans-serif;fill:#102a4b}
   </style></defs>
-  <rect class="bg" width="1200" height="760" rx="28"/><text class="title" x="600" y="58" text-anchor="middle">Use case · DigiLetter</text>
+  <rect class="bg" width="1200" height="760" rx="28"/><text class="title" x="600" y="58" text-anchor="middle">Use case · Persuratan Teknik Lingkungan</text>
   <rect class="boundary" x="255" y="105" width="690" height="600" rx="24"/><text class="small" x="285" y="140">PORTAL PERSURATAN DIGITAL</text>
   <g transform="translate(125 300)"><circle class="actor-line" cx="0" cy="0" r="22"/><path class="actor-line" d="M0 24v76M-38 52h76M0 100l-34 48M0 100l34 48"/><text class="actor-label" x="0" y="178" text-anchor="middle">Mahasiswa</text></g>
   <g transform="translate(1075 300)"><circle class="actor-line" cx="0" cy="0" r="22"/><path class="actor-line" d="M0 24v76M-38 52h76M0 100l-34 48M0 100l34 48"/><text class="actor-label" x="0" y="178" text-anchor="middle">Administrator</text></g>
