@@ -348,6 +348,12 @@ function LiveClock() {
   return <span className="inline-flex h-10 min-w-[116px] items-center justify-center gap-2 rounded-xl border border-[#cfe1d4] bg-[#edf5ef] px-3 font-mono text-[13px] font-bold tracking-[.035em] tabular-nums text-brand-deep shadow-[0_1px_2px_#122d2608] sm:text-sm"><Icon name="clock" size={17} className="text-brand" /><time dateTime={now.toISOString()}>{time}</time></span>
 }
 
+const campusSlides = [
+  { image: 'https://assets.kbeonline.id/main/2025/10/unsika-1200x675.webp', alt: 'Gedung utama Universitas Singaperbangsa Karawang' },
+  { image: 'https://assets.kbeonline.id/main/2025/06/FIKES.webp', alt: 'Gedung Fakultas Ilmu Kesehatan Universitas Singaperbangsa Karawang' },
+  { image: 'https://assets.kbeonline.id/main/2025/06/KAMPUS-UNSIKA.webp', alt: 'Suasana kampus Universitas Singaperbangsa Karawang' },
+]
+
 function LoginScreen({ role, mode, onLogin, onNavigate }: { role: LoginRole; mode: AuthMode; onLogin: () => void; onNavigate: (mode: AuthMode) => void }) {
   const [authLoading, setAuthLoading] = useState(false)
   const [identity, setIdentity] = useState('')
@@ -356,7 +362,22 @@ function LoginScreen({ role, mode, onLogin, onNavigate }: { role: LoginRole; mod
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [notice, setNotice] = useState('')
+  const [slide, setSlide] = useState(0)
+  const [interactionPaused, setInteractionPaused] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
   const adminLogin = role === 'admin'
+  useEffect(() => {
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const updateMotionPreference = () => setReducedMotion(motionQuery.matches)
+    updateMotionPreference()
+    motionQuery.addEventListener('change', updateMotionPreference)
+    return () => motionQuery.removeEventListener('change', updateMotionPreference)
+  }, [])
+  useEffect(() => {
+    if (interactionPaused || reducedMotion) return
+    const timer = window.setInterval(() => setSlide(current => (current + 1) % campusSlides.length), 5000)
+    return () => window.clearInterval(timer)
+  }, [interactionPaused, reducedMotion])
   const title = mode === 'register' ? 'Buat akun mahasiswa' : mode === 'forgot' ? 'Lupa kata sandi?' : adminLogin ? 'Masuk sebagai Admin' : 'Masuk ke Portal Mahasiswa'
   const description = mode === 'register' ? 'Lengkapi data berikut untuk membuat akun portal.' : mode === 'forgot' ? 'Masukkan NPM atau email akun untuk memulai pemulihan.' : adminLogin ? 'Please enter your account details' : 'Please enter your account details'
   function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -392,15 +413,16 @@ function LoginScreen({ role, mode, onLogin, onNavigate }: { role: LoginRole; mod
           {mode === 'forgot' && <p className="mt-5 text-center text-xs text-white/65 sm:text-sm">Ingat kata sandi? <a href={adminLogin ? '/admin/login' : '/login'} onClick={event => { event.preventDefault(); onNavigate('login') }} className="font-bold text-[#5ac495] underline underline-offset-4 hover:text-[#8bdbb6]">Kembali ke login</a></p>}
         </div>
       </section>
-      <aside className="relative z-10 hidden min-h-0 items-center justify-center overflow-hidden border-l border-white/[.07] bg-[#07140e] px-10 lg:flex xl:px-16" aria-label="Informasi DigiLetter">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_58%_42%,rgba(35,132,83,.26),transparent_58%)]" />
-        <div className="pointer-events-none absolute -right-[18%] top-[8%] size-[65%] rounded-full bg-[#53b77a]/15 blur-[100px]" />
-        <div className="pointer-events-none absolute -bottom-[24%] -left-[14%] size-[72%] rounded-full bg-[#126542]/35 blur-[110px]" />
-        <div className="relative max-w-[390px]">
-          <p className="mb-8 font-display text-xs font-bold tracking-[.22em] text-[#9ce5a7]/80">DIGILETTER</p>
-          <p className="font-display text-3xl font-extrabold leading-tight tracking-[-.04em] text-white xl:text-[38px]">Surat kampus,<br /><span className="text-[#8ed6a0]">lebih praktis.</span></p>
-          <p className="mt-4 max-w-[330px] text-sm leading-6 text-white/60">Ajukan dan pantau surat dalam satu portal.</p>
-          <div className="mt-10 h-px w-20 bg-linear-to-r from-[#77ce91]/70 to-transparent" />
+      <aside className="relative z-10 hidden min-h-0 p-4 lg:block xl:p-5" aria-label="Foto kampus UNSIKA">
+        <div className="relative h-full min-h-0 overflow-hidden rounded-[22px] bg-[#18352c] xl:rounded-[26px]" onMouseEnter={() => setInteractionPaused(true)} onMouseLeave={() => setInteractionPaused(false)} onFocusCapture={() => setInteractionPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setInteractionPaused(false) }}>
+          {campusSlides.map((item, index) => <img key={item.image} src={item.image} alt={item.alt} aria-hidden={index !== slide} className={`absolute inset-0 h-full w-full object-cover brightness-[.88] contrast-[1.08] saturate-[.78] transition-[opacity,filter] duration-1000 ${index === slide ? 'opacity-100' : 'opacity-0'}`} onError={event => { event.currentTarget.style.display = 'none' }} />)}
+          <div className="absolute inset-0 bg-linear-to-tr from-[#164b38]/25 via-transparent to-[#d5f0df]/10 mix-blend-multiply" />
+          <div className="absolute inset-0 bg-linear-to-t from-[#061710]/85 via-[#07170f]/25 to-[#07170f]/15" />
+          <div className="relative z-10 flex h-full items-end justify-center p-6 xl:p-8">
+            <div className="flex items-center gap-1.5 rounded-full border border-white/20 bg-black/20 px-2 py-1.5 backdrop-blur-md">
+              {campusSlides.map((item, index) => <button key={item.image} type="button" aria-label={`Tampilkan foto ${index + 1}`} aria-current={slide === index ? 'true' : undefined} onClick={() => setSlide(index)} className={`h-2.5 rounded-full transition-[width,background-color] duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${slide === index ? 'w-6 bg-white' : 'w-2.5 bg-white/55 hover:bg-white/85'}`} />)}
+            </div>
+          </div>
         </div>
       </aside>
     </section>
