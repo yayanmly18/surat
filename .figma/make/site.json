@@ -1,0 +1,10 @@
+{
+  "description": "Mengelola surat secara profesional dengan antarmuka yang rapi dan mudah digunakan, membantu organisasi mengatur korespondensi dengan lebih efisien.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

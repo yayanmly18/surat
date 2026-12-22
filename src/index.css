@@ -1,0 +1,75 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', sans-serif;
+  --font-display: 'Plus Jakarta Sans', sans-serif;
+  --color-ink: #192d26;
+  --color-muted: #50645b;
+  --color-line: #dbe5de;
+  --color-surface: #f4f7f4;
+  --color-brand: #16634c;
+  --color-brand-deep: #104b3b;
+  --color-brand-soft: #e6f1e9;
+  --color-brand-edge: #6b917c;
+  --color-night: #122d26;
+  --color-nav-active: #264c3e;
+  --color-nav-muted: #c2d4c8;
+  --color-nav-accent: #bde7ca;
+  --animate-page-enter: content-enter 280ms cubic-bezier(.2, .75, .25, 1) both;
+  --animate-step-enter: content-enter 200ms cubic-bezier(.2, .75, .25, 1) both;
+  --animate-history-enter: history-enter 220ms cubic-bezier(.2, .75, .25, 1) both;
+
+  @keyframes content-enter {
+    from { opacity: .55; transform: translate(var(--enter-x, 0px), var(--enter-y, 8px)); }
+    to { opacity: 1; transform: translate(0, 0); }
+  }
+
+  @keyframes history-enter {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@layer base {
+  body { @apply bg-surface text-ink font-sans; }
+  button:not(:disabled), select { cursor: pointer; }
+  ::selection { background: #c6e7d3; color: #123e30; }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .login-canvas {
+    background-color: #245d59;
+    background-image: radial-gradient(rgb(255 255 255 / 7%) 0.65px, transparent 0.65px), linear-gradient(135deg, rgb(255 255 255 / 5%), transparent 56%);
+    background-size: 5px 5px, 100% 100%;
+  }
+
+  .welcome-panel::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: radial-gradient(ellipse at 83% 16%, rgb(255 255 255 / 12%), transparent 34%), radial-gradient(ellipse at 8% 110%, rgb(0 0 0 / 12%), transparent 38%);
+    content: "";
+    pointer-events: none;
+  }
+}
