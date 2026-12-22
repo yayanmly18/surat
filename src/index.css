@@ -4,18 +4,18 @@
 @theme {
   --font-sans: 'Inter', sans-serif;
   --font-display: 'Plus Jakarta Sans', sans-serif;
-  --color-ink: #192d26;
-  --color-muted: #50645b;
-  --color-line: #dbe5de;
-  --color-surface: #f4f7f4;
-  --color-brand: #16634c;
-  --color-brand-deep: #104b3b;
-  --color-brand-soft: #e6f1e9;
-  --color-brand-edge: #6b917c;
-  --color-night: #122d26;
-  --color-nav-active: #264c3e;
-  --color-nav-muted: #c2d4c8;
-  --color-nav-accent: #bde7ca;
+  --color-ink: #17283c;
+  --color-muted: #536477;
+  --color-line: #dce5e8;
+  --color-surface: #f4f7f8;
+  --color-brand: #17385f;
+  --color-brand-deep: #102a4b;
+  --color-brand-soft: #e7f3e9;
+  --color-brand-edge: #9eb9a5;
+  --color-night: #10233d;
+  --color-nav-active: #203d61;
+  --color-nav-muted: #c2cfdb;
+  --color-nav-accent: #b7e8c2;
   --animate-page-enter: content-enter 280ms cubic-bezier(.2, .75, .25, 1) both;
   --animate-step-enter: content-enter 200ms cubic-bezier(.2, .75, .25, 1) both;
   --animate-history-enter: history-enter 220ms cubic-bezier(.2, .75, .25, 1) both;
@@ -59,8 +59,8 @@
 
 @layer components {
   .login-canvas {
-    background-color: #245d59;
-    background-image: radial-gradient(rgb(255 255 255 / 7%) 0.65px, transparent 0.65px), linear-gradient(135deg, rgb(255 255 255 / 5%), transparent 56%);
+    background-color: #17385f;
+    background-image: radial-gradient(rgb(214 245 220 / 11%) 0.65px, transparent 0.65px), linear-gradient(135deg, rgb(255 255 255 / 5%), transparent 56%);
     background-size: 5px 5px, 100% 100%;
   }
 
