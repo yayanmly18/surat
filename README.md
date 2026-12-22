@@ -21,13 +21,28 @@ Persuratan Teknik Lingkungan adalah prototipe portal persuratan digital untuk ma
 
 ## Use case
 
-![Diagram use case Persuratan Teknik Lingkungan](docs/diagrams/use-case.svg)
+![Diagram use case Persuratan Teknik Lingkungan](public/diagram/use-case-persuratan.svg)
+
+Diagram use case menunjukkan hubungan antara dua aktor dan layanan yang tersedia di portal:
+
+- **Mahasiswa** dapat mengelola akun dan masuk, mengajukan surat, memeriksa riwayat serta status, melihat detail dan alasan penolakan, serta membuka notifikasi dan panduan.
+- **Administrator** dapat melihat ringkasan pengajuan, meninjau lalu menyetujui atau menolak surat, mencari data mahasiswa, dan melihat laporan.
+
+## Penjelasan flowchart
 
 ## Alur utama pengajuan surat
 
 Mahasiswa mengirim pengajuan, lalu administrator meninjau dan memberi keputusan. Mahasiswa dapat melihat status dan alasan penolakan dari riwayat surat.
 
-![Diagram alur pengajuan surat Persuratan Teknik Lingkungan](docs/diagrams/flow-pengajuan.svg)
+![Diagram alur pengajuan surat Persuratan Teknik Lingkungan](public/diagram/alur-pengajuan-surat.svg)
+
+Flowchart menjelaskan proses dari pengajuan sampai keputusan admin:
+
+1. Mahasiswa memilih jenis surat: magang, keterangan aktif, atau penelitian.
+2. Mahasiswa mengisi data dan keperluan, memeriksa kembali, lalu mengirim pengajuan.
+3. Pengajuan masuk ke antrean admin dengan status **Diproses**.
+4. Admin meninjau pengajuan dan memilih keputusan.
+5. Jika disetujui, mahasiswa melihat status **Disetujui**. Jika ditolak, alasan penolakan tampil pada detail surat dan mahasiswa dapat memperbaiki data dengan membuat pengajuan baru.
 
 ## Teknologi dan arsitektur
 
@@ -65,7 +80,7 @@ src/
   main.tsx          # entrypoint React
   App.tsx           # halaman, komponen, navigasi, dan state prototipe
   index.css         # Tailwind, token tema, dan style global
-docs/diagrams/      # diagram use case dan alur aplikasi
+public/diagram/     # gambar diagram use case dan alur aplikasi
 ```
 
 ## Rute antarmuka
