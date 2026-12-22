@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">Diagram use case DigiLetter</title>
+  <desc id="desc">Mahasiswa mengelola akun, mengajukan surat, dan melacak status. Administrator meninjau surat, mengelola data mahasiswa, dan melihat laporan.</desc>
+  <defs><style>
+    .bg{fill:#f4f7f8}.boundary{fill:#fff;stroke:#b9c9d8;stroke-width:2}.line{stroke:#8ea1b5;stroke-width:1.6;fill:none}.actor-line{stroke:#17385f;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;fill:none}.use{fill:#edf7ef;stroke:#79b88b;stroke-width:2}.label{font:600 15px Inter,Arial,sans-serif;fill:#17283c}.small{font:700 13px Inter,Arial,sans-serif;letter-spacing:2px;fill:#617488}.title{font:800 27px Inter,Arial,sans-serif;fill:#102a4b}.actor-label{font:700 16px Inter,Arial,sans-serif;fill:#102a4b}
+  </style></defs>
+  <rect class="bg" width="1200" height="760" rx="28"/><text class="title" x="600" y="58" text-anchor="middle">Use case · DigiLetter</text>
+  <rect class="boundary" x="255" y="105" width="690" height="600" rx="24"/><text class="small" x="285" y="140">PORTAL PERSURATAN DIGITAL</text>
+  <g transform="translate(125 300)"><circle class="actor-line" cx="0" cy="0" r="22"/><path class="actor-line" d="M0 24v76M-38 52h76M0 100l-34 48M0 100l34 48"/><text class="actor-label" x="0" y="178" text-anchor="middle">Mahasiswa</text></g>
+  <g transform="translate(1075 300)"><circle class="actor-line" cx="0" cy="0" r="22"/><path class="actor-line" d="M0 24v76M-38 52h76M0 100l-34 48M0 100l34 48"/><text class="actor-label" x="0" y="178" text-anchor="middle">Administrator</text></g>
+  <text class="small" x="440" y="174" text-anchor="middle">MAHASISWA</text><text class="small" x="760" y="174" text-anchor="middle">ADMIN</text>
+  <g class="line"><path d="M160 320L440 220M160 330L440 315M160 340L440 410M160 350L440 505M160 360L440 600"/><path d="M1040 320L760 260M1040 330L760 380M1040 340L760 500M1040 350L760 620"/></g>
+  <g>
+    <ellipse class="use" cx="440" cy="220" rx="150" ry="38"/><text class="label" x="440" y="225" text-anchor="middle">Kelola akun dan masuk</text>
+    <ellipse class="use" cx="440" cy="315" rx="150" ry="38"/><text class="label" x="440" y="320" text-anchor="middle">Ajukan surat</text>
+    <ellipse class="use" cx="440" cy="410" rx="150" ry="38"/><text class="label" x="440" y="415" text-anchor="middle">Lihat riwayat dan status</text>
+    <ellipse class="use" cx="440" cy="505" rx="150" ry="38"/><text class="label" x="440" y="510" text-anchor="middle">Lihat detail dan alasan</text>
+    <ellipse class="use" cx="440" cy="600" rx="150" ry="38"/><text class="label" x="440" y="605" text-anchor="middle">Buka notifikasi dan panduan</text>
+    <ellipse class="use" cx="760" cy="260" rx="155" ry="38"/><text class="label" x="760" y="265" text-anchor="middle">Lihat ringkasan pengajuan</text>
+    <ellipse class="use" cx="760" cy="380" rx="155" ry="38"/><text class="label" x="760" y="385" text-anchor="middle">Tinjau dan putuskan pengajuan</text>
+    <ellipse class="use" cx="760" cy="500" rx="155" ry="38"/><text class="label" x="760" y="505" text-anchor="middle">Cari data mahasiswa</text>
+    <ellipse class="use" cx="760" cy="620" rx="155" ry="38"/><text class="label" x="760" y="625" text-anchor="middle">Lihat laporan</text>
+  </g>
+</svg>

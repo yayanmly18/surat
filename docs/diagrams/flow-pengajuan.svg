@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1120" viewBox="0 0 1000 1120" role="img" aria-labelledby="title desc">
+  <title id="title">Diagram alur pengajuan surat</title>
+  <desc id="desc">Mahasiswa mengisi dan mengirim pengajuan. Administrator meninjau dan memutuskan. Mahasiswa melihat hasil dan dapat memperbaiki pengajuan yang ditolak.</desc>
+  <defs>
+    <style>
+      .bg{fill:#f4f7f8}.title{font:800 28px Inter,Arial,sans-serif;fill:#102a4b}.node{fill:#fff;stroke:#b8c9d8;stroke-width:2}.green{fill:#eaf6ed;stroke:#71b783;stroke-width:2}.navy{fill:#17385f}.navytext{font:700 17px Inter,Arial,sans-serif;fill:#fff}.text{font:650 17px Inter,Arial,sans-serif;fill:#17283c}.sub{font:500 13px Inter,Arial,sans-serif;fill:#5d6e7d}.arrow{stroke:#57728d;stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round}.decision{fill:#edf3f8;stroke:#55799f;stroke-width:2}.tag{font:700 12px Inter,Arial,sans-serif;fill:#17385f}
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0L10 4L0 8Z" fill="#57728d"/></marker>
+  </defs>
+  <rect class="bg" width="1000" height="1120" rx="28"/>
+  <text class="title" x="500" y="55" text-anchor="middle">Alur pengajuan surat</text>
+  <rect class="navy" x="345" y="85" width="310" height="58" rx="29"/><text class="navytext" x="500" y="121" text-anchor="middle">Mulai · Mahasiswa</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M500 143v34"/>
+  <rect class="node" x="330" y="180" width="340" height="76" rx="16"/><text class="text" x="500" y="211" text-anchor="middle">Pilih jenis surat</text><text class="sub" x="500" y="235" text-anchor="middle">Magang · Aktif · Penelitian</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M500 256v34"/>
+  <rect class="node" x="330" y="293" width="340" height="76" rx="16"/><text class="text" x="500" y="324" text-anchor="middle">Isi data dan keperluan</text><text class="sub" x="500" y="348" text-anchor="middle">Nama · NPM · Prodi · Detail pendukung</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M500 369v34"/>
+  <rect class="node" x="330" y="406" width="340" height="66" rx="16"/><text class="text" x="500" y="446" text-anchor="middle">Periksa lalu kirim</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M500 472v34"/>
+  <rect class="green" x="330" y="509" width="340" height="72" rx="16"/><text class="text" x="500" y="540" text-anchor="middle">Status: Diproses</text><text class="sub" x="500" y="563" text-anchor="middle">Masuk ke antrean administrator</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M500 581v34"/>
+  <rect class="navy" x="330" y="618" width="340" height="66" rx="16"/><text class="navytext" x="500" y="658" text-anchor="middle">Administrator meninjau</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M500 684v43"/>
+  <polygon class="decision" points="500,730 630,790 500,850 370,790"/><text class="text" x="500" y="786" text-anchor="middle">Keputusan</text><text class="sub" x="500" y="808" text-anchor="middle">Admin</text>
+  <!-- approval branch -->
+  <path class="arrow" marker-end="url(#arrowhead)" d="M630 790h145v85"/><text class="tag" x="700" y="777">SETUJUI</text>
+  <rect class="green" x="680" y="875" width="260" height="76" rx="16"/><text class="text" x="810" y="908" text-anchor="middle">Status: Disetujui</text><text class="sub" x="810" y="932" text-anchor="middle">Mahasiswa melihat pembaruan</text>
+  <!-- rejection branch -->
+  <path class="arrow" marker-end="url(#arrowhead)" d="M370 790H225v85"/><text class="tag" x="258" y="777">TOLAK</text>
+  <rect class="node" x="60" y="875" width="300" height="76" rx="16"/><text class="text" x="210" y="908" text-anchor="middle">Status: Ditolak</text><text class="sub" x="210" y="932" text-anchor="middle">Alasan tampil di detail surat</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M210 951v55h290"/>
+  <rect class="node" x="360" y="1007" width="280" height="70" rx="16"/><text class="text" x="500" y="1037" text-anchor="middle">Perbaiki dan ajukan kembali</text><text class="sub" x="500" y="1059" text-anchor="middle">Buat pengajuan baru</text>
+  <path class="arrow" marker-end="url(#arrowhead)" d="M810 951v56h-170"/>
+</svg>
