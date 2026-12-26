@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { apiRequest } from './lib/api'
 
 const paths = {
   logo: '',
@@ -24,12 +25,15 @@ const paths = {
   grad: 'm2 9 10-5 10 5-10 5-10-5Zm4 2v5c3 3 9 3 12 0v-5m4-2v7',
   paper: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h5',
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
+  upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
+  trash: 'M3 6h18m-2 0-1 14H6L5 6m4 0V4h6v2m-5 4v6m4-6v6',
+  edit: 'm15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  eyeOff: 'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6 0 10 7 10 7s-.8 1.5-2.3 3M6.2 6.2C3.6 8 2 12 2 12s4 7 10 7a10.5 10.5 0 0 0 4-.8',
   search: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15ZM16 16l5 5',
   close: 'm6 6 12 12M18 6 6 18',
   menu: 'M3 6h18M3 12h18M3 18h18',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-11v6m0-10h.01',
-  spark: 'M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z',
   chart: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
 } as const
 type IconName = keyof typeof paths
@@ -48,60 +52,50 @@ const services = [
   { name: 'Surat Pengantar Penelitian', short: 'Pengantar Penelitian', desc: 'Untuk izin riset atau tugas akhir', icon: 'paper', color: 'bg-[#e3f6f1] text-[#0b725b]' },
 ] as const
 type Status = 'Disetujui' | 'Diproses' | 'Ditolak'
-type Page = 'Dashboard' | 'Buat Surat' | 'Riwayat Surat' | 'Pusat Bantuan' | 'Panel Admin' | 'Kelola Pengajuan' | 'Data Mahasiswa' | 'Laporan'
-type Letter = { id: string; type: number; date: Date; status: Status; updated?: Date; name: string; npm: string; prodi: string; target?: string; purpose?: string; reason?: string }
-type Draft = Pick<Letter, 'type' | 'name' | 'npm' | 'prodi' | 'target' | 'purpose'>
+type Page = 'Dashboard' | 'Buat Surat' | 'Riwayat Surat' | 'Template Surat' | 'Pusat Bantuan' | 'Panel Admin' | 'Kelola Pengajuan' | 'Data Mahasiswa' | 'Laporan'
+type Letter = { id: string; type: number; date: Date; status: Status; updated?: Date; name: string; npm: string; prodi: string; target?: string; purpose?: string; inputData?: Record<string, string>; reason?: string; templateUrl?: string; templateName?: string; resubmissionAllowed?: boolean; resubmissionUsedAt?: Date }
+type Draft = Pick<Letter, 'type' | 'name' | 'npm' | 'prodi' | 'target' | 'purpose'> & { template_id?: number; input_data?: Record<string, string> }
 type LoginRole = 'student' | 'admin'
 type AuthMode = 'login' | 'register' | 'forgot'
-const profile = { name: 'Yayan Mulyana', npm: '2310631170057', prodi: 'Informatika' }
-const ago = (days: number) => { const date = new Date(); date.setDate(date.getDate() - days); return date }
-const seed: Letter[] = [
-  { id: 'DL-0008', type: 0, date: ago(1), status: 'Diproses', target: 'PT Cipta Digital' },
-  { id: 'DL-0007', type: 1, date: ago(3), status: 'Disetujui', updated: ago(2), purpose: 'Keperluan beasiswa' },
-  { id: 'DL-0006', type: 0, date: ago(6), status: 'Disetujui', updated: ago(5), target: 'PT Nusantara Teknologi' },
-  { id: 'DL-0005', type: 2, date: ago(8), status: 'Ditolak', updated: ago(7), reason: 'Tujuan penelitian belum dijelaskan. Lengkapi informasi sebelum mengajukan kembali.' },
-  { id: 'DL-0004', type: 1, date: ago(12), status: 'Disetujui', updated: ago(10) },
-  { id: 'DL-0003', type: 0, date: ago(16), status: 'Diproses' },
-  { id: 'DL-0002', type: 2, date: ago(21), status: 'Disetujui', updated: ago(18) },
-  { id: 'DL-0001', type: 1, date: ago(26), status: 'Disetujui', updated: ago(23) },
-].map(item => ({ ...profile, ...item })) as Letter[]
-const statusStyle = { Diproses: 'bg-[#fff3db] text-[#865212]', Disetujui: 'bg-[#e7f7ee] text-[#146747]', Ditolak: 'bg-[#fce9ed] text-[#a52744]' }
+const profile = { name: '', npm: '', prodi: '' }
+const serviceApiTypes = ['internship', 'active_student', 'research'] as const
+const applicationDocumentUrl = (id: string) => `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1').replace(/\/+$/, '')}/applications/${encodeURIComponent(id)}/document`
+const statusApiMap: Record<string, Status> = { pending: 'Diproses', approved: 'Disetujui', rejected: 'Ditolak' }
+function letterFromApi(item: { id: string; type: string; status: string; target?: string; purpose?: string; input_data?: Record<string, string>; reason?: string; resubmission_allowed?: boolean; resubmission_used_at?: string | null; created_at: string; reviewed_at?: string; student?: { name?: string; npm?: string; study_program?: string }; template?: { name?: string; url?: string } | null }): Letter {
+  return { id: item.id, type: Math.max(0, serviceApiTypes.indexOf(item.type as typeof serviceApiTypes[number])), status: statusApiMap[item.status] ?? 'Diproses', date: new Date(item.created_at), updated: item.reviewed_at ? new Date(item.reviewed_at) : undefined, name: item.student?.name ?? '', npm: item.student?.npm ?? '', prodi: item.student?.study_program ?? 'Teknik Lingkungan', target: item.target, purpose: item.purpose, inputData: item.input_data, reason: item.reason, templateUrl: item.template?.url, templateName: item.template?.name, resubmissionAllowed: item.resubmission_allowed ?? false, resubmissionUsedAt: item.resubmission_used_at ? new Date(item.resubmission_used_at) : undefined }
+}
+type TemplateField = { key: string; label: string; required: boolean }
+type Template = { id: number; name: string; description: string; type: string | null; fields: TemplateField[]; original_name: string; url: string; active: boolean; printed_count?: number; created_at: string }
+const automaticTemplateFieldKeys = new Set(['hal', 'hal_surat', 'perihal', 'subject', 'nomor', 'no', 'no_surat', 'nomor_surat', 'letter_number', 'tanggal', 'tgl', 'tanggal_surat', 'tgl_surat', 'tanggal_bulan_tahun', 'date', 'letter_date'])
+function isAutomaticTemplateField(item: TemplateField) {
+  const normalize = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+  return automaticTemplateFieldKeys.has(normalize(item.key)) || automaticTemplateFieldKeys.has(normalize(item.label))
+}
+function defaultTemplateInputData(fields: TemplateField[]): Record<string, string> {
+  const today = new Date()
+  const date = `Karawang, ${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(today)}`
+  return Object.fromEntries(fields.map(item => {
+    const label = `${item.key} ${item.label}`.toLowerCase()
+    const isDate = /tanggal|date|hari ini/.test(label)
+    return [item.key, isDate ? date : '']
+  }))
+}
+type UserProfile = { name: string; npm: string | null; study_program: string | null; email: string; role: LoginRole; phone?: string | null; avatar_url?: string | null; cover_url?: string | null }
+type StudentRecord = { name: string; npm: string; prodi: string; applications_count?: number }
+const statusStyle = { Diproses: 'bg-[#fff3db] text-[#865212]', Disetujui: 'bg-[#e7f7ee] text-[#146747]', Ditolak: 'bg-danger-soft text-danger-ink' }
 const dateText = (date: Date, full = false) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: full ? 'long' : 'short', year: 'numeric', ...(full && { weekday: 'long' }) }).format(date)
+function fieldDisplayName(value: string) {
+  const normalized = value.replace(/[_-]+/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase()
+  const known: Record<string, string> = { nim: 'NIM', npm: 'NPM', email: 'Email', 'no hp': 'No. HP', 'no hp email': 'No. HP / Email' }
+  return known[normalized] ?? normalized.replace(/\b\p{L}/gu, letter => letter.toUpperCase())
+}
 const solidButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition-colors'
 const primary = `${solidButton} bg-brand hover:bg-brand-deep`
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink transition-colors hover:bg-surface'
 const reviewButton = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#b9d2c2] bg-white px-3.5 text-sm font-semibold text-brand-deep shadow-[0_1px_2px_#122d2608] transition-colors hover:border-brand hover:bg-[#eef6f0] active:bg-brand-soft'
 const iconButton = 'inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-brand'
-const field = 'min-h-11 w-full rounded-lg border border-brand-edge bg-white px-3 py-2 text-sm text-ink placeholder:text-muted'
-const panel = 'rounded-xl border border-line bg-white shadow-[0_2px_5px_#122d2607]'
-
-function Art() {
-  return <svg viewBox="0 0 420 222" fill="none" aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 hidden h-full w-[47%] overflow-visible object-contain lg:block" preserveAspectRatio="xMaxYMid meet">
-    <defs>
-      <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#b0dbc2" opacity=".6" /></pattern>
-      <linearGradient id="mail" x1="190" y1="98" x2="340" y2="207" gradientUnits="userSpaceOnUse"><stop stopColor="#c1e6cf"/><stop offset="1" stopColor="#70b49a"/></linearGradient>
-      <linearGradient id="page" x1="230" y1="38" x2="321" y2="179" gradientUnits="userSpaceOnUse"><stop stopColor="#fff"/><stop offset="1" stopColor="#d2ebdc"/></linearGradient>
-      <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%"><feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#072d20" floodOpacity=".36"/></filter>
-    </defs>
-    <circle cx="282" cy="113" r="106" fill="#7fc7a4" fillOpacity=".19" />
-    <circle cx="282" cy="113" r="86" stroke="#b1ddc3" strokeOpacity=".42" />
-    <circle cx="282" cy="113" r="119" stroke="#b1ddc3" strokeOpacity=".32" />
-    <circle cx="282" cy="113" r="137" stroke="#b1ddc3" strokeOpacity=".22" />
-    <path d="M93 157h84v57H93zM338 23h71v54h-71z" fill="url(#dots)" />
-    <path d="M122 78c0 10 5 15 15 15-10 0-15 5-15 15 0-10-5-15-15-15 10 0 15-5 15-15ZM370 139c0 8 4 12 12 12-8 0-12 4-12 12 0-8-4-12-12-12 8 0 12-4 12-12ZM163 39c0 6 3 9 9 9-6 0-9 3-9 9 0-6-3-9-9-9 6 0 9-3 9-9Z" fill="#dbedd3" />
-    <g transform="rotate(-10 263 113)" filter="url(#shadow)">
-      <path d="M181 111l73-52a14 14 0 0 1 17 0l73 52v66a11 11 0 0 1-11 11H192a11 11 0 0 1-11-11z" fill="#75b89d" />
-      <path d="M212 42a9 9 0 0 1 9-9h65l32 32v99H212z" fill="url(#page)" />
-      <path d="M286 33v25a7 7 0 0 0 7 7h25z" fill="#b0dbc1" />
-      <rect x="228" y="63" width="29" height="27" rx="6" fill="#e1f1e7" />
-      <path d="M236 81h14m-13-7 6-4 6 4m-11 2v3m5-3v3m5-3v3" stroke="#398366" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M229 104h69m-69 11h55m-55 11h61" stroke="#80b99f" strokeWidth="3" strokeLinecap="round" />
-      <path d="M181 109l82 53 81-53v68a11 11 0 0 1-11 11H192a11 11 0 0 1-11-11z" fill="url(#mail)" />
-      <path d="m185 183 58-49a29 29 0 0 1 39 0l58 49c-2 3-5 5-9 5H194c-4 0-7-2-9-5Z" fill="#a4d3b9" />
-    </g>
-    <g transform="rotate(10 341 157)" filter="url(#shadow)"><rect x="314" y="134" width="49" height="49" rx="14" fill="#f2f8f4" /><circle cx="338.5" cy="158.5" r="14" fill="#16634c"/><path d="m332 158.5 4.4 4.4 8-8" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g>
-  </svg>
-}
+const field = 'min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink shadow-[0_1px_2px_#102a4b08] placeholder:text-muted transition-[border-color,box-shadow] focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/10'
+const panel = 'rounded-2xl border border-line/90 bg-white shadow-[0_5px_20px_-16px_#102a4b45]'
 
 function Modal({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -116,38 +110,132 @@ function Modal({ title, children, onClose, wide = false }: { title: string; chil
   </dialog>
 }
 
-function download(letter: Letter) {
-  if (letter.status !== 'Disetujui') return
-  const escape = (value: string) => value.replace(/[^\x20-\x7E]/g, ' ').replace(/[\\()]/g, '\\$&')
-  const lines = ['PERSURATAN TEKNIK LINGKUNGAN', 'CONTOH DOKUMEN - BUKAN SURAT RESMI', '', services[letter.type].name, `Nomor pengajuan: ${letter.id}`, `Nama: ${letter.name}`, `NPM: ${letter.npm}`, `Program studi: ${letter.prodi}`, `Tanggal pengajuan: ${dateText(letter.date)}`, `Tanggal persetujuan: ${letter.updated ? dateText(letter.updated) : '-'}`, `Status: ${letter.status}`]
-  const content = `BT /F1 12 Tf 50 785 Td 22 TL ${lines.map((line, i) => `${i ? 'T* ' : ''}(${escape(line)}) Tj`).join('\n')} ET\n`
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', `<< /Length ${content.length} >>\nstream\n${content}endstream`]
-  let pdf = '%PDF-1.4\n'
-  const offsets = objects.map((object, i) => { const start = pdf.length; pdf += `${i + 1} 0 obj\n${object}\nendobj\n`; return start })
-  const xref = pdf.length
-  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
-  const url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }))
-  const link = document.createElement('a'); link.href = url; link.download = `Contoh-${letter.id}.pdf`; link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+function EditTemplateModal({ template, onClose, onSave }: { template: Template; onClose: () => void; onSave: (body: FormData) => Promise<void> }) {
+  const [name, setName] = useState(template.name)
+  const [description, setDescription] = useState(template.description)
+  const [file, setFile] = useState<File | null>(null)
+  const [saving, setSaving] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaving(true)
+    const body = new FormData()
+    body.append('_method', 'PATCH')
+    body.append('name', name.trim())
+    body.append('description', description.trim())
+    if (template.type) body.append('type', template.type)
+    if (file) body.append('file', file)
+    try { await onSave(body) } finally { setSaving(false) }
+  }
+  return <Modal title="Edit template surat" onClose={onClose}>
+    <form onSubmit={submit} className="grid gap-3">
+      <label className="grid gap-1.5 text-sm font-semibold">Judul<input required maxLength={160} className={field} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label className="grid gap-1.5 text-sm font-semibold">Keterangan (maksimal 300 karakter)<textarea required maxLength={300} rows={3} className={field} value={description} onChange={event => setDescription(event.target.value)} /></label>
+      <label className="grid gap-1.5 text-sm font-semibold">Ganti template Word (.docx)<span className="relative flex h-12 min-w-0 items-center gap-3 rounded-xl border border-line bg-white px-2.5 shadow-[0_1px_2px_#102a4b08] transition-colors hover:border-brand-edge focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/10"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon name="upload" size={18} /></span><span className="min-w-0 flex-1 truncate text-sm font-normal text-muted" title={file?.name ?? template.original_name}>{file?.name ?? template.original_name}</span><input type="file" accept=".docx" aria-label="Pilih template Word pengganti" onChange={event => setFile(event.target.files?.[0] ?? null)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></span></label>
+      {file && <p className="text-xs text-muted">Kolom isian akan dibaca ulang dari berkas baru.</p>}
+      <div className="mt-2 flex justify-end gap-2"><button type="button" className={secondary} onClick={onClose}>Batal</button><button className={primary} disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan perubahan'}</button></div>
+    </form>
+  </Modal>
+}
+
+async function downloadReport(letters: Letter[]) {
+  const XLSX = await import('xlsx-js-style')
+  const typeCounts = services.map((service, index) => letters.filter(letter => letter.type === index).length)
+  const statusCounts = ['Diproses', 'Disetujui', 'Ditolak'].map(status => letters.filter(letter => letter.status === status).length)
+  const date = new Date()
+  const workbook = XLSX.utils.book_new()
+  workbook.Props = { Title: 'Laporan Persuratan Teknik Lingkungan', Subject: 'Ringkasan dan rincian pengajuan surat', Author: 'Persuratan Teknik Lingkungan', CreatedDate: date }
+
+  const summaryRows: (string | number)[][] = [
+    ['LAPORAN PERSURATAN TEKNIK LINGKUNGAN'],
+    [`Ringkasan pengajuan surat · Dicetak ${dateText(date, true)}`],
+    [],
+    ['RINGKASAN HASIL VERIFIKASI'],
+    ['Indikator', 'Jumlah'],
+    ['Total Pengajuan', letters.length],
+    ['Diproses', statusCounts[0]],
+    ['Disetujui', statusCounts[1]],
+    ['Ditolak', statusCounts[2]],
+    [],
+    ['PENGAJUAN PER JENIS SURAT'],
+    ['Jenis Surat', 'Jumlah', 'Persentase'],
+    ...services.map((service, index) => [service.name, typeCounts[index], letters.length ? typeCounts[index] / letters.length : 0]),
+  ]
+  const summary = XLSX.utils.aoa_to_sheet(summaryRows)
+  summary['!cols'] = [{ wch: 38 }, { wch: 18 }, { wch: 18 }]
+  summary['!rows'] = [{ hpt: 34 }, { hpt: 24 }, { hpt: 10 }, { hpt: 24 }, { hpt: 22 }, ...Array.from({ length: 4 }, () => ({ hpt: 24 })), { hpt: 10 }, { hpt: 24 }, { hpt: 22 }, ...services.map(() => ({ hpt: 25 }))]
+  summary['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } },
+    { s: { r: 3, c: 0 }, e: { r: 3, c: 2 } },
+    { s: { r: 10, c: 0 }, e: { r: 10, c: 2 } },
+  ]
+  const titleStyle = { font: { name: 'Aptos Display', sz: 18, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '17385F' } }, alignment: { vertical: 'center', horizontal: 'left' } }
+  const subtitleStyle = { font: { name: 'Aptos', sz: 10, color: { rgb: '536477' } }, fill: { fgColor: { rgb: 'F4F7F8' } }, alignment: { vertical: 'center', horizontal: 'left' } }
+  const sectionStyle = { font: { name: 'Aptos', sz: 11, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '006E7F' } }, alignment: { vertical: 'center', horizontal: 'left' } }
+  const headerStyle = { font: { name: 'Aptos', sz: 10, bold: true, color: { rgb: '17385F' } }, fill: { fgColor: { rgb: 'E4F1F2' } }, alignment: { vertical: 'center', horizontal: 'left', wrapText: true }, border: { bottom: { style: 'thin', color: { rgb: 'B9D6D9' } } } }
+  const bodyStyle = { font: { name: 'Aptos', sz: 10, color: { rgb: '17283C' } }, alignment: { vertical: 'center' }, border: { bottom: { style: 'hair', color: { rgb: 'DCE5E8' } } } }
+  const totalStyle = { ...bodyStyle, font: { name: 'Aptos', sz: 10, bold: true, color: { rgb: '17385F' } }, fill: { fgColor: { rgb: 'EDF5EF' } } }
+  for (const address of ['A1', 'A2', 'A4', 'A11']) summary[address].s = address === 'A1' ? titleStyle : address === 'A2' ? subtitleStyle : sectionStyle
+  for (const address of ['A5', 'B5', 'A12', 'B12', 'C12']) summary[address].s = headerStyle
+  for (const row of [5, 6, 7, 8]) {
+    summary[`A${row + 1}`].s = row === 5 ? totalStyle : bodyStyle
+    summary[`B${row + 1}`].s = { ...(row === 5 ? totalStyle : bodyStyle), alignment: { horizontal: 'center', vertical: 'center' }, numFmt: '#,##0' }
+  }
+  for (let row = 13; row <= 15; row++) {
+    for (const column of ['A', 'B', 'C']) summary[`${column}${row}`].s = bodyStyle
+    summary[`B${row}`].s = { ...bodyStyle, alignment: { horizontal: 'center', vertical: 'center' }, numFmt: '#,##0' }
+    summary[`C${row}`].s = { ...bodyStyle, alignment: { horizontal: 'center', vertical: 'center' }, numFmt: '0%' }
+  }
+  XLSX.utils.book_append_sheet(workbook, summary, 'Ringkasan')
+
+  const detailRows: (string | number)[][] = [
+    ['RINCIAN PENGAJUAN SURAT'],
+    [`Dicetak ${dateText(date, true)} · ${letters.length} pengajuan tercatat`],
+    [],
+    ['No.', 'Nomor Pengajuan', 'Jenis Surat', 'Nama Mahasiswa', 'NPM', 'Program Studi', 'Tanggal Pengajuan', 'Status', 'Instansi Tujuan', 'Keperluan', 'Alasan Penolakan'],
+    ...[...letters].sort((a, b) => +b.date - +a.date).map((letter, index) => [index + 1, letter.id, services[letter.type].name, letter.name || '', letter.npm || '', letter.prodi || '', dateText(letter.date), letter.status, letter.target || '', letter.purpose || '', letter.reason || '']),
+  ]
+  const details = XLSX.utils.aoa_to_sheet(detailRows)
+  details['!cols'] = [{ wch: 7 }, { wch: 20 }, { wch: 32 }, { wch: 28 }, { wch: 18 }, { wch: 25 }, { wch: 20 }, { wch: 16 }, { wch: 30 }, { wch: 42 }, { wch: 46 }]
+  details['!rows'] = [{ hpt: 34 }, { hpt: 24 }, { hpt: 10 }, { hpt: 30 }, ...letters.map(() => ({ hpt: 28 }))]
+  details['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 10 } }]
+  details['!autofilter'] = { ref: `A4:K${Math.max(4, detailRows.length)}` }
+  details['A1'].s = titleStyle
+  details['A2'].s = subtitleStyle
+  for (let column = 0; column < 11; column++) details[XLSX.utils.encode_cell({ r: 3, c: column })].s = headerStyle
+  for (let row = 4; row < detailRows.length; row++) {
+    const isAlternate = row % 2 === 1
+    for (let column = 0; column < 11; column++) {
+      const address = XLSX.utils.encode_cell({ r: row, c: column })
+      details[address].s = { ...bodyStyle, ...(isAlternate ? { fill: { fgColor: { rgb: 'F8FAFC' } } } : {}), alignment: { vertical: 'center', horizontal: column === 0 ? 'center' : 'left', wrapText: column >= 2 } }
+    }
+    const statusCell = XLSX.utils.encode_cell({ r: row, c: 7 })
+    const status = detailRows[row][7]
+    const statusColors = status === 'Disetujui' ? ['E3F6EE', '146747'] : status === 'Ditolak' ? ['FCE9EE', 'A52744'] : ['FFF4E0', '87500E']
+    details[statusCell].s = { font: { name: 'Aptos', sz: 10, bold: true, color: { rgb: statusColors[1] } }, fill: { fgColor: { rgb: statusColors[0] } }, alignment: { vertical: 'center', horizontal: 'center' } }
+  }
+  XLSX.utils.book_append_sheet(workbook, details, 'Rincian Pengajuan')
+
+  const fileDate = new Intl.DateTimeFormat('en-CA').format(date)
+  XLSX.writeFile(workbook, `Laporan-Persuratan-${fileDate}.xlsx`, { bookType: 'xlsx', compression: true })
 }
 
 const faq = [
   ['Bagaimana cara mengajukan surat?', 'Pilih Buat Surat, tentukan jenis surat, lalu isi data mahasiswa dan keperluan pengajuan. Setelah diajukan, surat baru akan muncul di Riwayat Surat dengan status Diproses.'],
-  ['Kapan surat bisa diunduh?', 'Tombol unduh hanya tersedia untuk surat berstatus Disetujui. Pada versi demo ini, dokumen yang diunduh adalah contoh PDF, bukan surat resmi.'],
-  ['Apa yang harus dilakukan jika surat ditolak?', 'Buka detail surat di Riwayat Surat untuk melihat alasan penolakan. Perbaiki informasi yang diminta lalu buat pengajuan baru.'],
-  ['Apakah data pengajuan tersimpan?', 'Belum. Ini adalah prototipe frontend. Pengajuan hanya tersedia selama halaman ini terbuka dan akan kembali ke data contoh saat dimuat ulang.'],
+  ['Kapan surat bisa diunduh?', 'Setelah admin menyetujui pengajuan, mahasiswa dapat mengunduh template surat yang terhubung dengan pengajuan tersebut.'],
+  ['Apa yang harus dilakukan jika surat ditolak?', 'Buka pemberitahuan penolakan untuk membaca alasannya. Perbaiki data yang diminta, lalu kirim pengajuan baru.'],
+  ['Apakah data pengajuan tersimpan?', 'Ya. Pengajuan dan hasil verifikasi disimpan di server dan dapat dilihat kembali setelah masuk ke akun.'],
 ]
 
-function LetterList({ letters, onDetail, admin = false }: { letters: Letter[]; onDetail: (letter: Letter) => void; admin?: boolean }) {
+function LetterList({ letters, onDetail, onDownload, downloadingId, admin = false }: { letters: Letter[]; onDetail: (letter: Letter) => void; onDownload: (letter: Letter) => void; downloadingId: string | null; admin?: boolean }) {
   if (!letters.length) return <div className="grid justify-items-center gap-2 border-t border-line px-4 py-12 text-center"><div className="mb-2 rounded-xl bg-surface p-3 text-muted"><Icon name="search" /></div><p className="font-semibold">Tidak ada surat yang ditemukan</p><p className="text-sm text-muted">Coba ubah kata pencarian atau filter status.</p></div>
-  const actions = (letter: Letter) => admin ? <div className="flex justify-end"><button className={letter.status === 'Diproses' ? reviewButton : secondary} onClick={() => onDetail(letter)} aria-label={`${letter.status === 'Diproses' ? 'Tinjau pengajuan' : 'Lihat detail'} ${letter.id}`}><Icon name="eye" size={17} />{letter.status === 'Diproses' ? 'Tinjau' : 'Detail'}</button></div> : <div className="flex justify-end gap-0.5">
-    <button className={iconButton} onClick={() => onDetail(letter)} aria-label={`Lihat detail ${letter.id}`} title="Lihat detail"><Icon name="eye" size={18} /></button>
-    {letter.status === 'Disetujui' && <button className={`${iconButton} text-brand`} onClick={() => download(letter)} aria-label={`Unduh PDF contoh ${letter.id}`} title="Unduh PDF contoh"><Icon name="download" size={18} /></button>}
+  const actions = (letter: Letter) => admin ? <div className="flex justify-end"><button className={letter.status === 'Diproses' ? reviewButton : secondary} onClick={() => onDetail(letter)} aria-label={`${letter.status === 'Diproses' ? 'Tinjau pengajuan' : 'Lihat detail'} ${letter.id}`}><Icon name="eye" size={17} />{letter.status === 'Diproses' ? 'Tinjau' : 'Detail'}</button></div> : <div className="flex justify-end">
+    {letter.status === 'Disetujui' && <button className={`${primary} px-3.5 disabled:cursor-wait disabled:opacity-70`} disabled={downloadingId !== null} onClick={() => onDownload(letter)} aria-label={downloadingId === letter.id ? 'Sedang menyiapkan surat' : `Unduh surat ${letter.id}`}>{downloadingId === letter.id ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Menyiapkan…</> : <><Icon name="download" size={16} />Unduh</>}</button>}
   </div>
   return <>
     <table className="hidden w-full text-left text-sm md:table">
       <thead className="border-y border-line bg-[#f7f9f7] text-xs tracking-[.035em] text-muted uppercase"><tr>{['Jenis Surat', ...(admin ? ['Pemohon'] : []), 'Tanggal Pengajuan', 'Status', 'Aksi'].map(name => <th key={name} scope="col" className={`px-4 py-3.5 font-bold xl:px-5 ${name === 'Aksi' ? 'text-right' : ''}`}>{name}</th>)}</tr></thead>
-      <tbody>{letters.map(letter => <tr key={letter.id} className="border-b border-line last:border-b-0 transition-colors hover:bg-[#f8faf8]"><td className="px-4 py-4 xl:px-5"><div className="flex min-w-0 items-center gap-3"><span className={`hidden size-9 shrink-0 place-items-center rounded-lg xl:grid ${services[letter.type].color}`}><Icon name="file" size={17} /></span><div className="min-w-0"><p className="font-semibold leading-5 text-ink">{services[letter.type].name}</p><p className="mt-1 text-xs font-medium tracking-wide text-muted">{letter.id}</p></div></div></td>{admin && <td className="px-4 py-4 xl:px-5"><p className="font-medium wrap-anywhere">{letter.name}</p><p className="mt-1 text-xs text-muted wrap-anywhere">{letter.npm}</p></td>}<td className="whitespace-nowrap px-4 py-4 text-muted xl:px-5">{dateText(letter.date)}</td><td className="px-4 py-4 xl:px-5"><StatusBadge status={letter.status} /></td><td className="px-3 py-2 xl:px-4">{actions(letter)}</td></tr>)}</tbody>
+      <tbody>{letters.map(letter => <tr key={letter.id} className="border-b border-line last:border-b-0 transition-colors hover:bg-[#f8faf8]"><td className="px-4 py-4 xl:px-5"><div className="min-w-0"><p className="font-semibold leading-5 text-ink">{services[letter.type].name}</p><p className="mt-1 text-xs font-medium tracking-wide text-muted">{letter.id}</p></div></td>{admin && <td className="px-4 py-4 xl:px-5"><p className="font-medium wrap-anywhere">{letter.name}</p><p className="mt-1 text-xs text-muted wrap-anywhere">{letter.npm}</p></td>}<td className="whitespace-nowrap px-4 py-4 text-muted xl:px-5">{dateText(letter.date)}</td><td className="px-4 py-4 xl:px-5"><StatusBadge status={letter.status} /></td><td className="px-3 py-2 xl:px-4">{actions(letter)}</td></tr>)}</tbody>
     </table>
     <ul className="divide-y divide-line border-t border-line md:hidden">{letters.map(letter => <li key={letter.id} className="px-5 py-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm leading-5 font-semibold text-ink">{services[letter.type].name}</p><p className="mt-1 text-xs font-medium text-muted">{letter.id} · {dateText(letter.date)}</p>{admin && <p className="mt-1 text-sm text-muted wrap-anywhere">{letter.name} · {letter.npm}</p>}</div><StatusBadge status={letter.status} /></div><div className="mt-2">{actions(letter)}</div></li>)}</ul>
   </>
@@ -170,7 +258,7 @@ function Pagination({ page, totalItems, pageSize, onChange }: { page: number; to
   </nav>
 }
 
-function Dropdown({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
+function Dropdown({ label, value, options, onChange, error }: { label: string; value: string; options: string[]; onChange: (value: string) => void; error?: string }) {
   const [open, setOpen] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -211,7 +299,7 @@ function Dropdown({ label, value, options, onChange }: { label: string; value: s
   }
   return <div ref={container} className="relative min-w-[145px]">
     <span className="mb-1.5 block text-xs font-semibold text-muted">{label}</span>
-    <button ref={trigger} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={`dropdown-${label.replaceAll(' ', '-')}`} onClick={() => setOpen(current => !current)} onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true) } }} className={`flex min-h-11 w-full items-center justify-between gap-4 rounded-xl border bg-white px-3.5 text-left text-sm font-semibold text-ink shadow-[0_1px_2px_#122d2608] transition-colors ${open ? 'border-brand ring-2 ring-brand/10' : 'border-line hover:border-brand-edge'}`}>
+    <button ref={trigger} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-invalid={Boolean(error)} aria-describedby={error ? `dropdown-error-${label.replaceAll(' ', '-')}` : undefined} aria-controls={`dropdown-${label.replaceAll(' ', '-')}`} onClick={() => setOpen(current => !current)} onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true) } }} className={`flex min-h-11 w-full items-center justify-between gap-4 rounded-xl border bg-white px-3.5 text-left text-sm font-semibold text-ink shadow-[0_1px_2px_#122d2608] transition-colors ${error ? 'border-danger ring-2 ring-danger/10' : open ? 'border-brand ring-2 ring-brand/10' : 'border-line hover:border-brand-edge'}`}>
       <span>{value}</span><Icon name="down" size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180 text-brand' : ''}`} />
     </button>
     {open && <div id={`dropdown-${label.replaceAll(' ', '-')}`} role="listbox" aria-label={label} className="absolute top-full right-0 left-0 z-20 mt-2 grid gap-1 overflow-hidden rounded-xl border border-line bg-white p-2 shadow-[0_14px_32px_-16px_#122d2650]">
@@ -219,6 +307,7 @@ function Dropdown({ label, value, options, onChange }: { label: string; value: s
         {option}{option === value && <Icon name="check" size={17} className="text-brand" />}
       </button>)}
     </div>}
+    {error && <p id={`dropdown-error-${label.replaceAll(' ', '-')}`} className="mt-1 text-xs font-medium text-danger-ink">{error}</p>}
   </div>
 }
 
@@ -230,10 +319,14 @@ const draftFields = [
   { key: 'purpose', label: 'Keperluan' },
 ] as const
 
-function Wizard({ initialType, onCancel, onSubmit }: { initialType?: number; onCancel: () => void; onSubmit: (draft: Draft) => void }) {
-  const [step, setStep] = useState(initialType === undefined ? 0 : 1)
+function Wizard({ initialType, blockedTypes, templates, student, onCancel, onSubmit }: { initialType?: number; blockedTypes: number[]; templates: Template[]; student: { name: string; npm: string; prodi: string }; onCancel: () => void; onSubmit: (draft: Draft) => Promise<void> }) {
+  const [step, setStep] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
   const [direction, setDirection] = useState<'forward' | 'back' | null>(null)
-  const [draft, setDraft] = useState<Draft>({ ...profile, type: initialType ?? 0, target: '', purpose: '' })
+  const [draft, setDraft] = useState<Draft>({ ...student, type: initialType ?? 0, target: '', purpose: '' })
+  const availableTemplates = templates.filter(template => template.active && template.type && (initialType === undefined || serviceApiTypes[initialType] === template.type) && !blockedTypes.includes(serviceApiTypes.indexOf(template.type as typeof serviceApiTypes[number])))
+  const selectedTemplate = templates.find(template => template.id === draft.template_id)
+  const inputFields = (selectedTemplate?.fields ?? []).filter(item => !isAutomaticTemplateField(item))
   const heading = useRef<HTMLHeadingElement>(null)
   const next = (index: number) => {
     setDirection(index > step ? 'forward' : 'back')
@@ -241,57 +334,83 @@ function Wizard({ initialType, onCancel, onSubmit }: { initialType?: number; onC
     requestAnimationFrame(() => heading.current?.focus())
   }
   const labels = ['Pilih Surat', 'Lengkapi Data', 'Tinjau & Ajukan']
-  return <div className="max-w-5xl space-y-5">
+  return <div className="w-full max-w-none space-y-5">
     <ol aria-label="Progres pengajuan surat" className={`${panel} grid grid-cols-3 gap-3 rounded-2xl p-4 sm:gap-5 sm:p-5`}>{labels.map((label, index) =>
       <li key={label} aria-current={index === step ? 'step' : undefined} className={`relative flex min-h-[68px] min-w-0 flex-col items-start gap-2 border-b-2 px-1 pb-3 motion-safe:transition-colors sm:min-h-[58px] sm:flex-row sm:items-center sm:gap-3 sm:px-2 sm:pb-3 ${index <= step ? 'border-brand' : 'border-line'}`}>
         <span className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold ${index < step ? 'bg-brand-soft text-brand' : index === step ? 'bg-brand text-white shadow-[0_3px_8px_#16634c35]' : 'bg-surface text-muted'}`}>{index < step ? <Icon name="check" size={17} /> : String(index + 1).padStart(2, '0')}</span><span className={`min-w-0 text-[13px] leading-5 font-semibold sm:text-sm ${index === step ? 'text-brand-deep' : index < step ? 'text-ink' : 'text-muted'}`}><span className="mb-0.5 block text-[9px] leading-3 font-bold tracking-[.12em] text-muted uppercase sm:text-[10px]">Langkah {index + 1}</span>{label}</span>
       </li>)}</ol>
     <section key={step} className={`${panel} rounded-2xl p-5 sm:p-7 ${direction ? 'motion-safe:animate-step-enter [--enter-y:0px]' : ''} ${direction === 'back' ? '[--enter-x:-6px]' : '[--enter-x:6px]'}`} aria-labelledby="wizard-heading">
       <div className="mb-5"><p className="text-xs font-bold tracking-[.12em] text-brand uppercase">Langkah {step + 1} dari 3</p><h2 ref={heading} tabIndex={-1} id="wizard-heading" className="mt-1 font-display text-xl font-extrabold tracking-[-.025em] sm:text-2xl">{labels[step]}</h2>
-      <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted">{['Pilih layanan sesuai keperluan Anda.', 'Identitas sudah terisi. Periksa datanya, lalu lengkapi keperluan surat.', 'Periksa kembali data sebelum mengirim. Ini adalah pengajuan demo.'][step]}</p></div>
-      {step === 0 && <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">{services.map((service, index) =>
-        <button key={service.name} type="button" onClick={() => { setDraft(current => ({ ...current, type: index })); next(1) }} className="group flex min-h-[112px] items-center gap-3 rounded-2xl border border-line bg-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-edge hover:bg-[#fbfdfb] hover:shadow-[0_10px_22px_-18px_#122d2650] sm:min-h-[196px] sm:flex-col sm:items-start sm:p-5">
-          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${service.color} sm:size-12`}><Icon name={service.icon} size={21} /></span><span className="min-w-0 flex-1 sm:flex-none"><span className="block text-sm leading-5 font-bold text-ink sm:text-base">{service.name}</span><span className="mt-1 block text-[13px] leading-5 text-muted sm:mt-2 sm:text-sm">{service.desc}</span></span><span className="flex shrink-0 items-center gap-1 text-xs font-bold text-brand sm:mt-auto sm:pt-4 sm:text-sm">Pilih<Icon name="arrow" size={16} className="transition-transform group-hover:translate-x-0.5" /></span>
-        </button>)}</div>}
+      <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted">{['Pilih surat yang tersedia.', 'Identitas terisi otomatis dari akun. Lengkapi data sesuai surat.', 'Periksa kembali data sebelum mengirim.'][step]}</p></div>
+      {step === 0 && (availableTemplates.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{availableTemplates.map(template => {
+        const index = serviceApiTypes.indexOf(template.type as typeof serviceApiTypes[number])
+        const service = services[index]
+        return <button key={template.id} type="button" onClick={() => { setDraft(current => ({ ...current, type: index, template_id: template.id, input_data: defaultTemplateInputData(template.fields ?? []) })); next(1) }} className="group flex min-h-[170px] flex-col items-start gap-4 rounded-2xl border border-[#cbd9d0] bg-white p-5 text-left shadow-[0_2px_8px_#17365c0a] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand hover:bg-[#fbfdfb] hover:shadow-[0_12px_24px_-16px_#17365c35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:p-6">
+          <span className="min-w-0 flex-1"><span className="block text-base leading-6 font-bold text-ink wrap-anywhere sm:text-lg">{template.name}</span><span className="mt-2 block text-sm leading-6 text-muted wrap-anywhere">{template.description}</span></span><span className="flex w-full items-center justify-between border-t border-line pt-3 text-sm font-bold text-brand"><span>Pilih surat</span><span className="grid size-8 place-items-center rounded-full bg-brand-soft transition-colors group-hover:bg-brand group-hover:text-white"><Icon name="arrow" size={16} className="transition-transform group-hover:translate-x-0.5" /></span></span>
+        </button>
+      })}</div> : <div className="rounded-xl border border-dashed border-line bg-surface p-6 text-center"><p className="font-semibold text-ink">Belum ada surat yang tersedia</p><p className="mt-1 text-sm text-muted">Template surat akan tersedia setelah admin mengunggah template Word.</p></div>)}
       {step === 1 && <form className="mt-5" onSubmit={event => { event.preventDefault(); next(2) }}>
-        <p className="mb-4 flex items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm font-semibold"><Icon name="file" size={18} />{services[draft.type].name}</p>
-        <div className="grid gap-4 sm:grid-cols-2">{draftFields.map(({ key, label }) => {
-          const optional = key === 'target' && draft.type === 1
-          const props = { name: key, value: draft[key] ?? '', required: !optional, className: field, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-            const value = event.currentTarget.value
-            event.currentTarget.setCustomValidity(value && !value.trim() ? 'Masukkan teks yang valid.' : '')
-            setDraft(current => ({ ...current, [key]: value }))
-          } }
-          return <label key={key} className={`grid gap-1.5 text-sm font-semibold ${key === 'purpose' ? 'sm:col-span-2' : ''}`}>{label}{optional ? ' (opsional)' : ''}{key === 'purpose' ? <textarea {...props} rows={3} placeholder="Contoh: syarat pendaftaran magang" /> : <input {...props} pattern={key === 'npm' ? '[0-9]+' : '.*\\S.*'} inputMode={key === 'npm' ? 'numeric' : undefined} placeholder={key === 'target' ? 'Nama perusahaan atau instansi' : undefined} />}</label>
-        })}</div>
+        <p className="mb-4 flex items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm font-semibold"><Icon name="file" size={18} />{selectedTemplate?.name}</p>
+        {inputFields.length ? <fieldset className="rounded-xl border border-line p-4"><legend className="px-1 text-sm font-bold">Lengkapi data surat</legend><div className="grid gap-4 sm:grid-cols-2">{inputFields.map(item => <label key={item.key} className="grid gap-1.5 text-sm font-semibold">{item.label}{item.required ? ' *' : ' (opsional)'}<input className={field} required={item.required} maxLength={2000} value={draft.input_data?.[item.key] ?? ''} onChange={event => setDraft(current => ({ ...current, input_data: { ...current.input_data, [item.key]: event.target.value } }))} /></label>)}</div></fieldset> : <p className="rounded-lg bg-brand-soft p-4 text-sm text-brand-deep">Data umum surat akan diisi otomatis dari template dan pengajuan.</p>}
         <div className="mt-5 flex flex-wrap justify-between gap-3"><button type="button" className={secondary} onClick={() => next(0)}><Icon name="back" size={17} />Ganti Jenis Surat</button><button className={primary} type="submit">Tinjau Pengajuan<Icon name="arrow" size={17} /></button></div>
       </form>}
       {step === 2 && <>
-        <dl className="mt-5 grid gap-4 rounded-xl bg-surface p-4 sm:grid-cols-2">{[{ key: 'type', label: 'Jenis surat', value: services[draft.type].name }, ...draftFields.map(({ key, label }) => ({ key, label, value: draft[key] }))].map(({ key, label, value }) =>
-          <div key={key} className="min-w-0"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 text-sm font-semibold wrap-anywhere">{value || '—'}</dd></div>)}</dl>
-        <div className="mt-5 flex flex-wrap justify-between gap-3"><button className={secondary} onClick={() => next(1)}><Icon name="back" size={17} />Ubah Data</button><button className={primary} onClick={() => onSubmit({ ...draft, name: draft.name.trim(), npm: draft.npm.trim(), prodi: draft.prodi.trim(), target: draft.target?.trim(), purpose: draft.purpose?.trim() })}><Icon name="logo" size={17} />Kirim Pengajuan</button></div>
+        <dl className="mt-5 grid gap-4 rounded-xl bg-surface p-4 sm:grid-cols-2">{[{ key: 'type', label: 'Jenis surat', value: services[draft.type].name }, { key: 'template', label: 'Surat', value: selectedTemplate?.name ?? '-' }, { key: 'number', label: 'Nomor surat', value: 'Dibuat otomatis setelah pengajuan' }, ...inputFields.map(item => ({ key: item.key, label: item.label, value: draft.input_data?.[item.key] ?? '-' }))].map(({ key, label, value }) =>
+          <div key={key} className="min-w-0"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 text-sm font-semibold wrap-anywhere">{value || 'Belum diisi'}</dd></div>)}</dl>
+        <div className="mt-5 flex flex-wrap justify-between gap-3"><button type="button" disabled={submitting} className={`${secondary} disabled:opacity-60`} onClick={() => next(1)}><Icon name="back" size={17} />Ubah Data</button><button type="button" disabled={submitting} className={`${primary} disabled:cursor-wait disabled:opacity-70`} onClick={async () => { if (submitting) return; setSubmitting(true); try { await onSubmit({ ...draft, name: draft.name.trim(), npm: draft.npm.trim(), prodi: draft.prodi.trim(), target: draft.target?.trim(), purpose: draft.purpose?.trim() }) } finally { setSubmitting(false) } }}>{submitting ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Mengirim pengajuan…</> : <><Icon name="logo" size={17} />Kirim Pengajuan</>}</button></div>
       </>}
     </section>
-    <button className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-muted transition-colors hover:bg-red-50 hover:text-red-700" onClick={onCancel}>Batalkan Pengajuan</button>
   </div>
 }
 
-function AdminDecision({ onDecision }: { onDecision: (status: 'Disetujui' | 'Ditolak', reason?: string) => void }) {
+function AdminDecision({ onDecision }: { onDecision: (status: 'Disetujui' | 'Ditolak', reason?: string, allowResubmission?: boolean) => Promise<void> }) {
   const [choice, setChoice] = useState<'Disetujui' | 'Ditolak' | null>(null)
   const [reason, setReason] = useState('')
+  const [allowResubmission, setAllowResubmission] = useState(false)
+  const [saving, setSaving] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
-  function select(status: typeof choice) { setChoice(status); setReason(''); requestAnimationFrame(() => heading.current?.focus()) }
+  function select(status: typeof choice) { setChoice(status); setReason(''); setAllowResubmission(false); requestAnimationFrame(() => heading.current?.focus()) }
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (choice && (choice !== 'Ditolak' || reason.trim())) onDecision(choice, reason.trim() || undefined)
+    if (choice && !saving && (choice !== 'Ditolak' || reason.trim())) {
+      setSaving(true)
+      void onDecision(choice, reason.trim() || undefined, allowResubmission).finally(() => setSaving(false))
+    }
   }
-  return <div className="mt-5 border-t border-line pt-4">
-    <h3 ref={heading} tabIndex={-1} className="font-display font-extrabold">{choice ? choice === 'Disetujui' ? 'Konfirmasi persetujuan' : 'Konfirmasi penolakan' : 'Keputusan Admin'}</h3>
-    {choice ? <form onSubmit={confirm} className="mt-2 space-y-3">
-      {choice === 'Ditolak' ? <label className="grid gap-1.5 text-sm font-semibold">Alasan penolakan<textarea className={field} rows={3} required value={reason} onChange={event => { const text = event.currentTarget.value; event.currentTarget.setCustomValidity(text.trim() ? '' : 'Isi alasan penolakan.'); setReason(text) }} placeholder="Jelaskan apa yang perlu diperbaiki mahasiswa." /></label> : <p className="text-sm text-muted">Mahasiswa akan melihat status Disetujui dan dapat mengunduh PDF contoh.</p>}
-      <div className="flex flex-wrap gap-2"><button type="button" className={secondary} onClick={() => select(null)}>Kembali</button><button type="submit" className={choice === 'Ditolak' ? `${solidButton} bg-[#a52744] hover:bg-[#851b36]` : primary}>{choice === 'Ditolak' ? 'Konfirmasi Penolakan' : 'Konfirmasi Persetujuan'}</button></div>
-    </form> : <div className="mt-3 flex flex-wrap gap-2"><button className={primary} onClick={() => select('Disetujui')}><Icon name="check" size={17} />Setujui</button><button className={`${secondary} text-[#a52744]`} onClick={() => select('Ditolak')}><Icon name="reject" size={17} />Tolak</button></div>}
-  </div>
+  return <section aria-labelledby="admin-decision-title" className="mt-5 rounded-2xl border border-line bg-[#f8fafc] p-4 sm:p-5">
+    <div>
+      <div className="min-w-0"><h3 ref={heading} tabIndex={-1} id="admin-decision-title" className="font-display text-base font-extrabold text-ink">{choice ? choice === 'Disetujui' ? 'Konfirmasi persetujuan' : 'Konfirmasi penolakan' : 'Keputusan Admin'}</h3><p className="mt-1 text-sm leading-5 text-muted">{choice ? choice === 'Disetujui' ? 'Surat akan ditandai disetujui dan mahasiswa dapat mengunduh dokumennya.' : 'Sampaikan alasan agar mahasiswa mengetahui hal yang perlu diperbaiki.' : 'Pilih hasil pemeriksaan untuk pengajuan ini.'}</p></div>
+    </div>
+    {choice ? <form onSubmit={confirm} className="mt-4 space-y-3">
+      {choice === 'Ditolak' && <label className="grid gap-1.5 text-sm font-semibold text-ink">Alasan penolakan<textarea className={`${field} min-h-24 resize-y`} rows={3} required value={reason} onChange={event => { const text = event.currentTarget.value; event.currentTarget.setCustomValidity(text.trim() ? '' : 'Isi alasan penolakan.'); setReason(text) }} placeholder="Jelaskan bagian yang perlu diperbaiki mahasiswa." /></label>}
+      {choice === 'Ditolak' && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 text-sm leading-5 text-ink"><input type="checkbox" className="mt-0.5 size-4 accent-[#146747]" checked={allowResubmission} onChange={event => setAllowResubmission(event.target.checked)} /><span><span className="block font-semibold">Izinkan pengajuan ulang</span><span className="mt-0.5 block text-xs font-normal text-muted">Mahasiswa boleh mengirim satu kali lagi untuk jenis surat ini.</span></span></label>}
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end"><button type="button" disabled={saving} className={`${secondary} disabled:cursor-wait disabled:opacity-60`} onClick={() => select(null)}>Kembali</button><button type="submit" disabled={saving} className={`${choice === 'Ditolak' ? 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-danger px-4 text-sm font-semibold text-white transition-colors hover:bg-danger-hover' : 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#146747] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#105438]'} disabled:cursor-wait disabled:opacity-70`}>{saving && <span className="size-4 animate-spin rounded-full border-2 border-current/30 border-t-current" />}{saving ? 'Menyimpan keputusan…' : choice === 'Ditolak' ? 'Konfirmasi penolakan' : 'Konfirmasi persetujuan'}</button></div>
+    </form> : <div className="mt-4 grid gap-2 sm:grid-cols-2"><button type="button" className="group flex min-h-14 items-center gap-2.5 rounded-xl border border-[#146747] bg-white px-3 text-left text-[#146747] transition-colors hover:border-[#105438] hover:bg-[#146747] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146747]" onClick={() => select('Disetujui')}><span className="text-xs font-semibold leading-4">Setujui</span><Icon name="chevron" size={15} className="ml-auto transition-transform group-hover:translate-x-0.5" /></button><button type="button" className="group flex min-h-14 items-center gap-2.5 rounded-xl border border-danger bg-white px-3 text-left text-danger-ink transition-colors hover:border-danger-hover hover:bg-danger hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger" onClick={() => select('Ditolak')}><span className="text-xs font-semibold leading-4">Tolak</span><Icon name="chevron" size={15} className="ml-auto transition-transform group-hover:translate-x-0.5" /></button></div>}
+  </section>
+}
+
+function ProfileEditor({ profile, onCancel, onSave }: { profile: UserProfile; onCancel: () => void; onSave: (body: FormData) => Promise<void> }) {
+  const [name, setName] = useState(profile.name)
+  const [phone, setPhone] = useState(profile.phone ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    const body = new FormData()
+    body.append('name', name.trim())
+    body.append('phone', phone.trim())
+    setSaving(true)
+    setError('')
+    try { await onSave(body) } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Profil gagal disimpan.') } finally { setSaving(false) }
+  }
+  return <form onSubmit={submit} className="mt-5 space-y-4 rounded-2xl border border-line bg-[#fbfcfb] p-4 sm:p-5">
+    <div><h3 className="font-display text-base font-extrabold">Edit profil</h3><p className="mt-1 text-sm text-muted">Perbarui nama dan nomor kontak. Klik foto profil atau foto latar untuk menggantinya langsung.</p></div>
+    <label className="grid gap-1.5 text-sm font-semibold">Nama<input className={field} required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>
+    <label className="grid gap-1.5 text-sm font-semibold">Nomor kontak / WhatsApp<input className={field} type="tel" maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} placeholder="Contoh: 081234567890" /></label>
+    {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>}
+    <div className="flex flex-col-reverse justify-end gap-2 border-t border-line pt-3 sm:flex-row"><button type="button" disabled={saving} className={`${secondary} disabled:opacity-60`} onClick={onCancel}>Batal</button><button type="submit" disabled={saving} className={`${primary} disabled:cursor-wait disabled:opacity-70`}>{saving ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Menyimpan…</> : 'Simpan profil'}</button></div>
+  </form>
 }
 
 function NotificationDropdown({ notifications, read, onRead, onDetail, onHistory, admin = false }: { notifications: Letter[]; read: boolean; onRead: () => void; onDetail: (letter: Letter) => void; onHistory: () => void; admin?: boolean }) {
@@ -358,11 +477,17 @@ const campusSlides = [
   { image: 'https://assets.kbeonline.id/main/2025/06/KAMPUS-UNSIKA.webp', alt: 'Suasana kampus Universitas Singaperbangsa Karawang' },
 ]
 
-function LoginScreen({ role, mode, onLogin, onNavigate }: { role: LoginRole; mode: AuthMode; onLogin: () => void; onNavigate: (mode: AuthMode) => void }) {
+function PasswordField({ label, value, onChange, placeholder, autoComplete, visible, onToggle, minLength = 4 }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; autoComplete: string; visible: boolean; onToggle: () => void; minLength?: number }) {
+  return <label className="grid gap-1.5 text-xs font-medium text-white/80">{label}<span className="relative block"><input type={visible ? 'text' : 'password'} autoComplete={autoComplete} className="min-h-11 w-full rounded-[10px] border border-white/10 bg-white px-4 pr-12 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required minLength={minLength} value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} /><button type="button" aria-label={visible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'} aria-pressed={visible} onClick={onToggle} className="absolute inset-y-0 right-1 inline-flex w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-brand"><Icon name={visible ? 'eyeOff' : 'eye'} size={18} /></button></span></label>
+}
+
+function LoginScreen({ role, mode, onLogin, onRegister, onNavigate }: { role: LoginRole; mode: AuthMode; onLogin: (identity: string, password: string, role: LoginRole) => Promise<void>; onRegister: (details: { name: string; npm: string; email: string; password: string; password_confirmation: string }) => Promise<void>; onNavigate: (mode: AuthMode) => void }) {
   const [authLoading, setAuthLoading] = useState(false)
   const [identity, setIdentity] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false)
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [notice, setNotice] = useState('')
@@ -386,9 +511,31 @@ function LoginScreen({ role, mode, onLogin, onNavigate }: { role: LoginRole; mod
   const description = mode === 'register' ? 'Lengkapi data berikut untuk membuat akun portal.' : mode === 'forgot' ? 'Masukkan NPM atau email akun untuk memulai pemulihan.' : adminLogin ? 'Please enter your account details' : 'Please enter your account details'
   function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (mode === 'login') { setAuthLoading(true); window.setTimeout(onLogin, 450); return }
-    if (mode === 'register' && password !== confirmPassword) { setNotice('Konfirmasi kata sandi belum sama.'); return }
-    setNotice(mode === 'register' ? 'Data pendaftaran valid. Pengiriman akun belum tersambung ke server.' : 'Data pemulihan valid. Pengiriman email belum tersambung ke server.')
+    if (mode === 'login') {
+      setAuthLoading(true)
+      setNotice('')
+      void onLogin(identity, password, role).catch(error => {
+        setNotice(error instanceof Error ? error.message : 'Login gagal. Silakan coba lagi.')
+        setAuthLoading(false)
+      })
+      return
+    }
+    if (mode === 'register') {
+      if (password !== confirmPassword) { setNotice('Konfirmasi kata sandi belum sama.'); return }
+      setAuthLoading(true)
+      setNotice('')
+      void onRegister({ name: fullName.trim(), npm: identity.trim(), email: email.trim(), password, password_confirmation: confirmPassword }).then(() => {
+        setAuthLoading(false)
+        setPassword('')
+        setConfirmPassword('')
+        setNotice('Pendaftaran berhasil. Silakan masuk menggunakan NPM dan kata sandi yang baru dibuat.')
+      }).catch(error => {
+        setNotice(error instanceof Error ? error.message : 'Pendaftaran gagal. Silakan coba lagi.')
+        setAuthLoading(false)
+      })
+      return
+    }
+    setNotice('Data pemulihan valid. Pengiriman email belum tersambung ke server.')
   }
   return <main className="login-canvas flex h-dvh min-h-0 items-center justify-center overflow-hidden p-3 sm:p-5 lg:p-6">
     <section className="login-shell relative isolate grid h-full max-h-[900px] min-h-0 w-full max-w-[1200px] overflow-hidden rounded-[22px] border border-white/10 bg-[#0b1d35] text-white shadow-[0_30px_80px_-35px_#07162a] sm:rounded-[28px] lg:grid-cols-2" aria-label="Login Persuratan Teknik Lingkungan">
@@ -402,15 +549,15 @@ function LoginScreen({ role, mode, onLogin, onNavigate }: { role: LoginRole; mod
               <label className="col-span-2 grid gap-1.5 text-xs font-medium text-white/80">Nama lengkap<input autoComplete="name" className="min-h-10 w-full rounded-[10px] border border-white/10 bg-white px-3 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required value={fullName} onChange={event => setFullName(event.target.value)} placeholder="Nama sesuai data kampus" /></label>
               <label className="grid gap-1.5 text-xs font-medium text-white/80">NPM<input autoComplete="username" inputMode="numeric" className="min-h-10 w-full rounded-[10px] border border-white/10 bg-white px-3 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required pattern="[0-9]+" value={identity} onChange={event => setIdentity(event.target.value)} placeholder="NPM" /></label>
               <label className="grid gap-1.5 text-xs font-medium text-white/80">Email<input type="email" autoComplete="email" className="min-h-10 w-full rounded-[10px] border border-white/10 bg-white px-3 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nama@email.com" /></label>
-              <label className="grid gap-1.5 text-xs font-medium text-white/80">Kata sandi<input type="password" autoComplete="new-password" className="min-h-10 w-full rounded-[10px] border border-white/10 bg-white px-3 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required minLength={4} value={password} onChange={event => setPassword(event.target.value)} placeholder="Minimal 4 karakter" /></label>
-              <label className="grid gap-1.5 text-xs font-medium text-white/80">Ulangi kata sandi<input type="password" autoComplete="new-password" className="min-h-10 w-full rounded-[10px] border border-white/10 bg-white px-3 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required minLength={4} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Ulangi kata sandi" /></label>
+              <PasswordField label="Kata sandi" autoComplete="new-password" value={password} onChange={setPassword} placeholder="Minimal 8 karakter, huruf dan angka" visible={passwordVisible} onToggle={() => setPasswordVisible(value => !value)} minLength={8} />
+              <PasswordField label="Ulangi kata sandi" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} placeholder="Ulangi kata sandi" visible={confirmPasswordVisible} onToggle={() => setConfirmPasswordVisible(value => !value)} minLength={8} />
             </div> : <div className="space-y-3.5">
               <label className="grid gap-2 text-xs font-medium text-white/80">{mode === 'forgot' ? 'NPM atau email' : adminLogin ? 'Email atau nama pengguna' : 'NPM'}<input autoComplete={mode === 'forgot' ? 'username' : 'username'} className="min-h-11 w-full rounded-[10px] border border-white/10 bg-white px-4 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required value={identity} onChange={event => setIdentity(event.target.value)} placeholder={mode === 'forgot' ? 'Masukkan NPM atau email' : adminLogin ? 'nama@kampus.ac.id' : 'Masukkan NPM Anda'} /></label>
-              {mode === 'login' && <label className="grid gap-2 text-xs font-medium text-white/80">Password<input type="password" autoComplete="current-password" className="min-h-11 w-full rounded-[10px] border border-white/10 bg-white px-4 text-sm font-medium text-ink placeholder:text-[#8a928d] focus:border-[#42b582] focus:outline-none focus:ring-2 focus:ring-[#42b582]/30" required minLength={4} value={password} onChange={event => setPassword(event.target.value)} placeholder="Masukkan kata sandi" /></label>}
+              {mode === 'login' && <PasswordField label="Password" autoComplete="current-password" value={password} onChange={setPassword} placeholder="Masukkan kata sandi" visible={passwordVisible} onToggle={() => setPasswordVisible(value => !value)} />}
             </div>}
             {mode === 'login' && <div className="flex justify-end"><a href={`/forgot-password${adminLogin ? '?role=admin' : ''}`} onClick={event => { event.preventDefault(); onNavigate('forgot') }} className="min-h-8 text-xs font-medium text-white/75 underline underline-offset-4 hover:text-white">Lupa kata sandi?</a></div>}
             {notice && <p role="status" className="rounded-lg bg-white/10 px-3 py-2 text-xs leading-5 text-white/90">{notice}</p>}
-            <button type="submit" disabled={authLoading} aria-busy={authLoading} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#a8e6b7] px-4 text-sm font-bold text-[#102a4b] shadow-[0_8px_20px_-12px_#a8e6b780] transition-colors hover:bg-[#c1efca] disabled:cursor-wait disabled:opacity-80">{authLoading && <span aria-hidden="true" className="size-4 rounded-full border-2 border-[#102a4b]/25 border-t-[#102a4b] motion-safe:animate-spin" />}{authLoading ? 'Sedang masuk...' : mode === 'login' ? 'Sign in' : mode === 'register' ? 'Daftar akun' : 'Kirim permintaan reset'}</button>
+            <button type="submit" disabled={authLoading} aria-busy={authLoading} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#a8e6b7] px-4 text-sm font-bold text-[#102a4b] shadow-[0_8px_20px_-12px_#a8e6b780] transition-colors hover:bg-[#c1efca] disabled:cursor-wait disabled:opacity-80">{authLoading && <span aria-hidden="true" className="size-4 rounded-full border-2 border-[#102a4b]/25 border-t-[#102a4b] motion-safe:animate-spin" />}{authLoading ? (mode === 'register' ? 'Mendaftarkan akun...' : 'Sedang masuk...') : mode === 'login' ? 'Sign in' : mode === 'register' ? 'Daftar akun' : 'Kirim permintaan reset'}</button>
           </form>
           {mode === 'login' && !adminLogin && <p className="mt-5 text-center text-xs text-white/65 sm:text-sm">Belum punya akun? <a href="/register" onClick={event => { event.preventDefault(); onNavigate('register') }} className="font-bold text-[#5ac495] underline underline-offset-4 hover:text-[#8bdbb6]">Daftar akun</a></p>}
           {mode === 'register' && <p className="mt-5 text-center text-xs text-white/65 sm:text-sm">Sudah punya akun? <a href="/login" onClick={event => { event.preventDefault(); onNavigate('login') }} className="font-bold text-[#5ac495] underline underline-offset-4 hover:text-[#8bdbb6]">Masuk di sini</a></p>}
@@ -471,7 +618,24 @@ function App() {
     window.addEventListener('popstate', syncAuthRoute)
     return () => window.removeEventListener('popstate', syncAuthRoute)
   }, [])
-  const [letters, setLetters] = useState(seed)
+  const [letters, setLetters] = useState<Letter[]>([])
+  const [templates, setTemplates] = useState<Template[]>([])
+  const [dataLoading, setDataLoading] = useState(false)
+  const [templateName, setTemplateName] = useState('')
+  const [templateDescription, setTemplateDescription] = useState('')
+  const [templateType, setTemplateType] = useState('')
+  const [templateTypeError, setTemplateTypeError] = useState(false)
+  const [templateFile, setTemplateFile] = useState<File | null>(null)
+  const [uploadingTemplate, setUploadingTemplate] = useState(false)
+  const [deletingTemplateId, setDeletingTemplateId] = useState<number | null>(null)
+  const [signingOut, setSigningOut] = useState(false)
+  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
+  const [templateToDelete, setTemplateToDelete] = useState<Template | null>(null)
+  const [currentProfile, setCurrentProfile] = useState<UserProfile | null>(null)
+  const [profileEditing, setProfileEditing] = useState(false)
+  const [profileImageSaving, setProfileImageSaving] = useState<'avatar' | 'cover' | null>(null)
+  const [profileImageError, setProfileImageError] = useState('')
+  const [studentRecords, setStudentRecords] = useState<StudentRecord[]>([])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Status | 'Semua status'>('Semua status')
   const [order, setOrder] = useState('Terbaru')
@@ -482,10 +646,68 @@ function App() {
   const [modal, setModal] = useState<'profile' | Letter | null>(null)
   const [read, setRead] = useState(false)
   const [alert, setAlert] = useState('')
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [downloadProgress, setDownloadProgress] = useState('')
+  const downloadLock = useRef(false)
+  const [reportExporting, setReportExporting] = useState(false)
+  const reportExportLock = useRef(false)
   const admin = page === 'Panel Admin' || page === 'Kelola Pengajuan' || page === 'Data Mahasiswa' || page === 'Laporan' || sessionStorage.getItem('digiletter-role') === 'admin'
+  useEffect(() => {
+    if (loginRole) return
+    let active = true
+    setDataLoading(true)
+    const isAdmin = sessionStorage.getItem('digiletter-role') === 'admin'
+    const reportError = (error: unknown) => {
+      if (active) setAlert(error instanceof Error ? error.message : 'Data server gagal dimuat.')
+    }
+    const requests = [
+      apiRequest<Array<{ id: string; type: string; status: string; target?: string; purpose?: string; reason?: string; created_at: string; reviewed_at?: string; student?: { name?: string; npm?: string; study_program?: string }; template?: { name?: string; url?: string } | null }>>(isAdmin ? '/admin/applications?per_page=100' : '/applications?per_page=100')
+        .then(applications => { if (active) setLetters(applications.map(letterFromApi)) })
+        .catch(reportError),
+      apiRequest<Template[]>('/templates')
+        .then(availableTemplates => { if (active) setTemplates(availableTemplates) })
+        .catch(reportError),
+      apiRequest<UserProfile>('/auth/me')
+        .then(user => { if (active) setCurrentProfile(user) })
+        .catch(reportError),
+    ]
+    if (isAdmin) requests.push(
+      apiRequest<Array<{ name: string; npm: string; study_program: string; applications_count?: number }>>('/admin/students?per_page=100')
+        .then(studentsFromServer => { if (active) setStudentRecords(studentsFromServer.map(student => ({ name: student.name, npm: student.npm, prodi: student.study_program, applications_count: student.applications_count }))) })
+        .catch(reportError),
+    )
+    Promise.all(requests).finally(() => { if (active) setDataLoading(false) })
+    return () => { active = false }
+  }, [loginRole])
+  useEffect(() => {
+    const expireSession = () => {
+      const role = sessionStorage.getItem('digiletter-role') as LoginRole | null
+      if (!role) return
+      sessionStorage.removeItem('digiletter-role')
+      sessionStorage.removeItem('digiletter-token')
+      window.history.pushState({}, '', role === 'admin' ? '/admin/login' : '/login')
+      setAuthMode('login')
+      setLoginRole(role)
+      setAlert('')
+    }
+    window.addEventListener('digiletter:session-expired', expireSession)
+    return () => window.removeEventListener('digiletter:session-expired', expireSession)
+  }, [])
+  useEffect(() => {
+    if (loginRole || sessionStorage.getItem('digiletter-role') !== 'admin') return
+    let active = true
+    const refreshQueue = () => {
+      apiRequest<Array<Parameters<typeof letterFromApi>[0]>>('/admin/applications?per_page=100')
+        .then(items => { if (active) setLetters(items.map(letterFromApi)) })
+        .catch(() => undefined)
+    }
+    const timer = window.setInterval(refreshQueue, 15000)
+    window.addEventListener('focus', refreshQueue)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refreshQueue) }
+  }, [loginRole])
   const profileFields = admin
-    ? [['Nama', 'Admin Persuratan Teknik Lingkungan'], ['Role', 'Administrator'], ['Unit', 'Administrasi Persuratan'], ['Status Akun', 'Aktif']]
-    : [['Nama Lengkap', profile.name], ['NPM', profile.npm], ['Semester', 'Belum diisi'], ['Prodi', profile.prodi], ['Domisili', 'Belum diisi'], ['Jenis Kelamin', 'Belum diisi'], ['Role', 'Mahasiswa'], ['Status', 'Belum diisi']]
+    ? [['Nama', currentProfile?.name ?? 'Memuat…'], ['Email', currentProfile?.email ?? 'Belum tersedia'], ['Role', 'Administrator'], ['Unit', 'Administrasi Persuratan'], ['Status Akun', 'Aktif']]
+    : [['Nama Lengkap', currentProfile?.name ?? 'Memuat…'], ['NPM', currentProfile?.npm ?? 'Belum tersedia'], ['Email', currentProfile?.email ?? 'Belum tersedia'], ['Prodi', currentProfile?.study_program ?? 'Teknik Lingkungan'], ['Role', 'Mahasiswa'], ['Status', 'Aktif']]
   function navigateAuth(nextMode: AuthMode) {
     const role = loginRole ?? 'student'
     const target = nextMode === 'register' ? '/register' : nextMode === 'forgot' ? `/forgot-password${role === 'admin' ? '?role=admin' : ''}` : role === 'admin' ? '/admin/login' : '/login'
@@ -493,26 +715,151 @@ function App() {
     setAuthMode(nextMode)
     setLoginRole(role)
   }
-  function signIn() {
-    const role = loginRole ?? 'student'
-    sessionStorage.setItem('digiletter-role', role)
-    window.history.pushState({}, '', role === 'admin' ? '/admin' : '/mahasiswa')
-    setPage(role === 'admin' ? 'Panel Admin' : 'Dashboard')
+  async function signIn(identity: string, password: string, role: LoginRole) {
+    const user = await apiRequest<{ role: LoginRole; token: string }>('/auth/login', { method: 'POST', body: { identity, password, role } })
+    const authenticatedRole = user.role
+    sessionStorage.setItem('digiletter-token', user.token)
+    sessionStorage.setItem('digiletter-role', authenticatedRole)
+    window.history.pushState({}, '', authenticatedRole === 'admin' ? '/admin' : '/mahasiswa')
+    setPage(authenticatedRole === 'admin' ? 'Panel Admin' : 'Dashboard')
     setLoginRole(null)
-    setAppLoading(true)
-    window.setTimeout(() => setAppLoading(false), 850)
+    setAppLoading(false)
   }
-  function signOut() {
+  async function saveProfile(body: FormData) {
+    body.append('_method', 'PATCH')
+    const updated = await apiRequest<UserProfile>('/auth/me', { method: 'POST', body })
+    setCurrentProfile(updated)
+    setProfileEditing(false)
+    setAlert('Profil berhasil diperbarui.')
+  }
+  async function uploadProfileImage(kind: 'avatar' | 'cover', file?: File) {
+    if (!file || !currentProfile || profileImageSaving) return
+    const maxSize = kind === 'avatar' ? 5 : 8
+    if (file.size > maxSize * 1024 * 1024) {
+      setProfileImageError(`Ukuran gambar maksimal ${maxSize} MB.`)
+      return
+    }
+    const body = new FormData()
+    body.append('_method', 'PATCH')
+    body.append('name', currentProfile.name)
+    body.append('phone', currentProfile.phone ?? '')
+    body.append(kind, file)
+    setProfileImageSaving(kind)
+    setProfileImageError('')
+    try {
+      const updated = await apiRequest<UserProfile>('/auth/me', { method: 'POST', body })
+      setCurrentProfile(updated)
+    } catch (error) {
+      setProfileImageError(error instanceof Error ? error.message : 'Foto profil gagal diperbarui.')
+    } finally {
+      setProfileImageSaving(null)
+    }
+  }
+  async function removeProfileImage(kind: 'avatar' | 'cover') {
+    if (!currentProfile || profileImageSaving) return
+    const body = new FormData()
+    body.append('_method', 'PATCH')
+    body.append('name', currentProfile.name)
+    body.append('phone', currentProfile.phone ?? '')
+    body.append(kind === 'avatar' ? 'remove_avatar' : 'remove_cover', '1')
+    setProfileImageSaving(kind)
+    setProfileImageError('')
+    try {
+      const updated = await apiRequest<UserProfile>('/auth/me', { method: 'POST', body })
+      setCurrentProfile(updated)
+      setAlert(kind === 'avatar' ? 'Foto profil dihapus.' : 'Foto latar dihapus.')
+    } catch (error) {
+      setProfileImageError(error instanceof Error ? error.message : 'Foto gagal dihapus.')
+    } finally {
+      setProfileImageSaving(null)
+    }
+  }
+  async function signUp(details: { name: string; npm: string; email: string; password: string; password_confirmation: string }) {
+    await apiRequest('/auth/register', { method: 'POST', body: details })
+    window.history.pushState({}, '', '/login')
+    setAuthMode('login')
+    setLoginRole('student')
+  }
+  async function signOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await apiRequest('/auth/logout', { method: 'POST' })
+    } catch {
+      setAlert('Sesi server gagal diakhiri. Silakan muat ulang halaman.')
+    }
     sessionStorage.removeItem('digiletter-role')
+    sessionStorage.removeItem('digiletter-token')
     window.history.pushState({}, '', admin ? '/admin/login' : '/login')
     setLoginRole(admin ? 'admin' : 'student')
     setMobile(false)
+    setSigningOut(false)
   }
   const notifications = letters.filter(letter => admin ? letter.status === 'Diproses' : Boolean(letter.updated)).sort((a, b) => admin ? +b.date - +a.date : +(b.updated ?? b.date) - +(a.updated ?? a.date)).slice(0, 5)
   const adminHeading = useRef<HTMLHeadingElement>(null)
   const pageHeading = useRef<HTMLHeadingElement>(null)
   const previousPage = useRef(page)
   const pending = letters.filter(letter => letter.status === 'Diproses').length
+  async function handleDownload(letter: Letter) {
+    if (downloadLock.current) return
+    downloadLock.current = true
+    setDownloadingId(letter.id)
+    setDownloadProgress('Sedang membuat surat…')
+    try {
+      const token = sessionStorage.getItem('digiletter-token')
+      const response = await fetch(applicationDocumentUrl(letter.id), { credentials: token ? 'omit' : 'include', headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { message?: string }
+        if (response.status === 401) window.dispatchEvent(new Event('digiletter:session-expired'))
+        throw new Error(payload.message ?? 'Surat belum dapat dibuat.')
+      }
+      setDownloadProgress('Dokumen siap, mengunduh…')
+      const total = Number(response.headers.get('content-length'))
+      let blob: Blob
+      if (response.body && total > 0) {
+        const reader = response.body.getReader()
+        const chunks: Uint8Array[] = []
+        let loaded = 0
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          chunks.push(value)
+          loaded += value.byteLength
+          setDownloadProgress(`Mengunduh ${Math.min(100, Math.round(loaded / total * 100))}%`)
+        }
+        blob = new Blob(chunks)
+      } else {
+        blob = await response.blob()
+      }
+      const blobUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = blobUrl
+      const contentType = response.headers.get('content-type') ?? ''
+      const extension = contentType.includes('wordprocessingml') ? 'docx' : contentType.includes('text/html') ? 'html' : 'pdf'
+      link.download = `${letter.id}.${extension}`
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : 'Surat belum dapat diunduh.')
+    } finally {
+      downloadLock.current = false
+      setDownloadingId(null)
+      setDownloadProgress('')
+    }
+  }
+  async function handleReportDownload() {
+    if (reportExportLock.current) return
+    reportExportLock.current = true
+    setReportExporting(true)
+    try {
+      await downloadReport(letters)
+    } catch {
+      setAlert('Laporan Excel gagal dibuat. Silakan coba lagi.')
+    } finally {
+      reportExportLock.current = false
+      setReportExporting(false)
+    }
+  }
   useEffect(() => {
     if (previousPage.current === page) return
     previousPage.current = page
@@ -520,14 +867,27 @@ function App() {
   }, [page])
   useEffect(() => { setHistoryPage(1) }, [query, filter, order, page])
   const go = (next: Page) => { setPage(next); setMobile(false); setAlert(''); window.scrollTo(0, 0) }
-  const create = (index?: number) => { setInitialType(index); setWizardKey(key => key + 1); go('Buat Surat') }
+  const create = (index?: number) => {
+    if (index !== undefined && !admin) {
+      const latest = [...letters].filter(letter => letter.type === index).sort((a, b) => +b.date - +a.date)[0]
+      if (latest?.status === 'Diproses') {
+        setAlert('Pengajuan untuk jenis surat ini masih diproses.')
+        return
+      }
+      if (latest?.status === 'Ditolak' && (!latest.resubmissionAllowed || latest.resubmissionUsedAt)) {
+        setAlert('Pengajuan ulang jenis surat ini belum diizinkan admin.')
+        return
+      }
+    }
+    setInitialType(index); setWizardKey(key => key + 1); go('Buat Surat')
+  }
   const history = (status: typeof filter = 'Semua status') => { setFilter(status); setQuery(''); setOrder('Terbaru'); go('Riwayat Surat') }
   const openAdmin = () => { setFilter('Diproses'); setQuery(''); setOrder('Terlama'); go('Kelola Pengajuan') }
   const stats: { title: string; icon: IconName; color: string; caption: string; status: typeof filter }[] = [
     { title: 'Total Pengajuan', icon: 'file', color: 'bg-[#edf0e7] text-[#4e5f41]', caption: 'Semua surat diajukan', status: 'Semua status' },
     { title: 'Diproses', icon: 'clock', color: 'bg-[#fff4e0] text-[#87500e]', caption: 'Menunggu verifikasi', status: 'Diproses' },
     { title: 'Disetujui', icon: 'check', color: 'bg-[#e3f6ee] text-[#146747]', caption: 'Surat siap diunduh', status: 'Disetujui' },
-    { title: 'Ditolak', icon: 'reject', color: 'bg-[#fce9ee] text-[#a52744]', caption: 'Perlu ditinjau kembali', status: 'Ditolak' },
+    { title: 'Ditolak', icon: 'reject', color: 'bg-danger-soft text-danger-ink', caption: 'Perlu ditinjau kembali', status: 'Ditolak' },
   ]
   const weeklySubmissions = Array.from({ length: 7 }, (_, index) => {
     const date = new Date()
@@ -536,24 +896,98 @@ function App() {
   })
   const weeklyMax = Math.max(1, ...weeklySubmissions.map(item => item.count))
   const reviewQueue = letters.filter(letter => letter.status === 'Diproses').sort((a, b) => +a.date - +b.date).slice(0, 5)
-  const nav: { name: Page; icon: IconName }[] = [{ name: 'Dashboard', icon: 'grid' }, { name: 'Buat Surat', icon: 'file' }, { name: 'Riwayat Surat', icon: 'history' }, { name: 'Pusat Bantuan', icon: 'help' }]
-  const adminNav: { name: Page; label: string; icon: IconName }[] = [{ name: 'Panel Admin', label: 'Ringkasan', icon: 'grid' }, { name: 'Kelola Pengajuan', label: 'Kelola Pengajuan', icon: 'file' }, { name: 'Data Mahasiswa', label: 'Data Mahasiswa', icon: 'grad' }, { name: 'Laporan', label: 'Laporan', icon: 'chart' }]
+  const blockedTypes = admin ? [] : services.map((_, index) => {
+    const latest = [...letters].filter(letter => letter.type === index).sort((a, b) => +b.date - +a.date)[0]
+    return latest?.status === 'Diproses' || (latest?.status === 'Ditolak' && (!latest.resubmissionAllowed || latest.resubmissionUsedAt)) ? index : -1
+  }).filter(index => index >= 0)
+  const nav: { name: Page; icon: IconName }[] = [{ name: 'Dashboard', icon: 'grid' }, { name: 'Buat Surat', icon: 'file' }, { name: 'Riwayat Surat', icon: 'history' }]
+  const adminNav: { name: Page; label: string; icon: IconName }[] = [{ name: 'Panel Admin', label: 'Ringkasan', icon: 'grid' }, { name: 'Kelola Pengajuan', label: 'Kelola Pengajuan', icon: 'file' }, { name: 'Data Mahasiswa', label: 'Data Mahasiswa', icon: 'grad' }, { name: 'Template Surat', label: 'Template Surat', icon: 'file' }, { name: 'Laporan', label: 'Laporan', icon: 'chart' }]
   const results = letters.filter(letter => (filter === 'Semua status' || letter.status === filter) && `${services[letter.type].name} ${letter.id} ${letter.name} ${letter.npm}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => order === 'Terbaru' ? +b.date - +a.date : +a.date - +b.date)
-  const pageSize = 5
+  const pageSize = 4
   const totalPages = Math.max(1, Math.ceil(results.length / pageSize))
   const visiblePage = Math.min(historyPage, totalPages)
   const visibleResults = results.slice((visiblePage - 1) * pageSize, visiblePage * pageSize)
-  const students = Array.from(new Map(letters.map(letter => [letter.npm, letter])).values()).filter(student => `${student.name} ${student.npm} ${student.prodi}`.toLowerCase().includes(query.trim().toLowerCase()))
-  function submit(draft: Draft) {
-    const entry: Letter = { ...draft, id: `DL-${String(letters.length + 1).padStart(4, '0')}`, date: new Date(), status: 'Diproses' }
-    setLetters(current => [entry, ...current]); history(); setAlert(`Pengajuan ${entry.id} berhasil dikirim dan menunggu peninjauan admin.`)
+  const students = studentRecords.filter(student => `${student.name} ${student.npm} ${student.prodi}`.toLowerCase().includes(query.trim().toLowerCase()))
+  async function submit(draft: Draft) {
+    try {
+      const saved = await apiRequest<Parameters<typeof letterFromApi>[0]>('/applications', { method: 'POST', body: { type: serviceApiTypes[draft.type], target: draft.target, purpose: draft.purpose, template_id: draft.template_id, input_data: draft.input_data ?? {} } })
+      const entry = letterFromApi(saved)
+      setLetters(current => [entry, ...current]); history(); setAlert(`Pengajuan ${entry.id} tersimpan di server dan menunggu peninjauan admin.`)
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : 'Pengajuan gagal disimpan.')
+    }
   }
-  function decide(letter: Letter, status: 'Disetujui' | 'Ditolak', reason?: string) {
-    setLetters(current => current.map(entry => entry.id === letter.id && entry.status === 'Diproses' ? { ...entry, status, reason, updated: new Date() } : entry))
-    setModal(null); setRead(false); setAlert(`Pengajuan ${letter.id} telah ${status.toLowerCase()}.`)
-    requestAnimationFrame(() => adminHeading.current?.focus())
+  async function decide(letter: Letter, status: 'Disetujui' | 'Ditolak', reason?: string, allowResubmission = false) {
+    try {
+      const saved = await apiRequest<Parameters<typeof letterFromApi>[0]>(`/admin/applications/${encodeURIComponent(letter.id)}/decision`, { method: 'PATCH', body: { status: status === 'Disetujui' ? 'approved' : 'rejected', reason, allow_resubmission: status === 'Ditolak' && allowResubmission } })
+      setLetters(current => current.map(entry => entry.id === letter.id ? letterFromApi(saved) : entry))
+      setModal(null); setRead(false); setAlert(`Pengajuan ${letter.id} telah ${status.toLowerCase()} dan tersimpan di server.`)
+      requestAnimationFrame(() => adminHeading.current?.focus())
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : 'Keputusan gagal disimpan.')
+    }
   }
-  if (loginRole) return <LoginScreen role={loginRole} mode={authMode} onLogin={signIn} onNavigate={navigateAuth} />
+  async function uploadTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (uploadingTemplate) return
+    const formElement = event.currentTarget
+    if (!templateType) { setTemplateTypeError(true); return }
+    if (!templateFile) return
+    setUploadingTemplate(true)
+    const form = new FormData()
+    form.append('name', templateName.trim())
+    form.append('description', templateDescription.trim())
+    if (templateType) form.append('type', templateType)
+    form.append('file', templateFile)
+    try {
+      const created = await apiRequest<Template>('/admin/templates', { method: 'POST', body: form })
+      setTemplates(current => [created, ...current])
+      setTemplateName(''); setTemplateDescription(''); setTemplateType(''); setTemplateTypeError(false); setTemplateFile(null)
+      formElement.reset()
+      setAlert('Template surat berhasil diunggah dan tersedia bagi mahasiswa.')
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : 'Template gagal diunggah.')
+    } finally {
+      setUploadingTemplate(false)
+    }
+  }
+
+  async function saveTemplate(body: FormData) {
+    if (!editingTemplate) return
+    try {
+      const updated = await apiRequest<Template>(`/admin/templates/${editingTemplate.id}`, { method: 'POST', body })
+      setTemplates(current => current.map(item => item.id === updated.id ? updated : item))
+      setEditingTemplate(null)
+      setAlert('Template surat berhasil diperbarui.')
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : 'Template gagal diperbarui.')
+      throw error
+    }
+  }
+
+  function deleteTemplate(template: Template) {
+    setTemplateToDelete(template)
+  }
+  async function performDeleteTemplate(template: Template) {
+    if (deletingTemplateId !== null) return
+    setDeletingTemplateId(template.id)
+    try {
+      await apiRequest(`/admin/templates/${template.id}`, { method: 'DELETE' })
+      setTemplates(current => current.filter(item => item.id !== template.id))
+      setTemplateToDelete(null)
+      setAlert('Template surat berhasil dihapus.')
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : 'Template gagal dihapus.')
+      setTemplateToDelete(null)
+    } finally {
+      setDeletingTemplateId(null)
+    }
+  }
+  const popularTemplates = templates
+    .filter(template => template.active && template.type && serviceApiTypes.includes(template.type as typeof serviceApiTypes[number]))
+    .sort((a, b) => (b.printed_count ?? 0) - (a.printed_count ?? 0))
+    .slice(0, 3)
+  if (loginRole) return <LoginScreen role={loginRole} mode={authMode} onLogin={signIn} onRegister={signUp} onNavigate={navigateAuth} />
   if (appLoading) return <DashboardSkeleton admin={admin} />
   return <div className="min-h-screen lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
     <a href="#main-content" className="sr-only z-[100] rounded-lg bg-white px-4 py-3 font-semibold text-brand focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus-visible:outline-2">Lewati ke konten utama</a>
@@ -566,57 +1000,62 @@ function App() {
       <nav aria-label="Menu utama" className="px-4 pt-6 pb-4 motion-safe:[&_button]:transition-colors">
         <p className="mb-3 px-3 text-xs font-semibold tracking-[.13em] text-muted uppercase">Menu utama</p>
         {admin ? adminNav.map(({ name, label, icon }) => <button key={name} aria-current={page === name ? 'page' : undefined} onClick={() => name === 'Kelola Pengajuan' ? openAdmin() : go(name)} className={`mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors ${page === name ? 'bg-nav-active text-white' : 'text-muted hover:bg-surface hover:text-brand-deep'}`}><Icon name={icon} size={19} className={page === name ? 'text-nav-accent' : ''} />{label}</button>) : <>
-          {nav.slice(0, 3).map(({ name, icon }) => <button key={name} aria-current={page === name ? 'page' : undefined} onClick={() => name === 'Buat Surat' ? page === name ? setMobile(false) : create() : name === 'Riwayat Surat' ? history() : go(name)} className={`mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium ${page === name ? 'bg-nav-active text-white' : 'text-muted hover:bg-surface hover:text-brand-deep'}`}><Icon name={icon} size={19} className={page === name ? 'text-nav-accent' : ''} />{name}</button>)}
-          <div className="mt-6 border-t border-line pt-5"><p className="mb-3 px-3 text-xs font-semibold tracking-[.13em] text-muted uppercase">Dukungan</p><button aria-current={page === 'Pusat Bantuan' ? 'page' : undefined} onClick={() => go('Pusat Bantuan')} className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium ${page === 'Pusat Bantuan' ? 'bg-nav-active text-white' : 'text-muted hover:bg-surface hover:text-brand-deep'}`}><Icon name="help" size={19} />Pusat Bantuan</button></div>
+          {nav.slice(0, 4).map(({ name, icon }) => <button key={name} aria-current={page === name ? 'page' : undefined} onClick={() => name === 'Buat Surat' ? page === name ? setMobile(false) : create() : name === 'Riwayat Surat' ? history() : go(name)} className={`mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium ${page === name ? 'bg-nav-active text-white' : 'text-muted hover:bg-surface hover:text-brand-deep'}`}><Icon name={icon} size={19} className={page === name ? 'text-nav-accent' : ''} />{name}</button>)}
         </>}
       </nav>
-      <div className="mt-auto px-4 pb-5"><div className="border-t border-line pt-4"><button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 hover:text-red-800">Keluar<Icon name="exit" size={18} className="ml-auto" /></button></div></div>
+      <div className="mt-auto px-4 pb-5"><div className="border-t border-line pt-4"><button disabled={signingOut} onClick={signOut} aria-busy={signingOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-danger-ink transition-colors hover:bg-danger-soft hover:text-danger-hover disabled:cursor-wait disabled:opacity-60">{signingOut && <span className="size-4 animate-spin rounded-full border-2 border-danger/25 border-t-danger" />}{signingOut ? 'Keluar…' : 'Keluar'}<Icon name="exit" size={18} className="ml-auto" /></button></div></div>
     </aside>
     <div className="min-w-0">
       <header className="sticky top-0 z-30 flex min-h-[74px] items-center justify-between gap-2 border-b border-line/80 bg-white/95 px-4 shadow-[0_3px_12px_-12px_#122d2680] backdrop-blur-md sm:px-7 lg:px-10">
         <div className="flex min-w-0 items-center gap-2 text-sm"><button className={`${iconButton} lg:hidden`} aria-label={mobile ? 'Tutup navigasi' : 'Buka navigasi'} aria-controls="navigation" aria-expanded={mobile} onClick={() => setMobile(!mobile)}><Icon name="menu" /></button><span className="hidden text-muted sm:inline">{admin ? 'Ruang Admin' : 'Portal Mahasiswa'}</span><Icon name="chevron" size={14} className="hidden text-muted sm:block" /><span className="font-semibold">{admin ? page === 'Panel Admin' ? 'Ringkasan' : page : page}</span></div>
-        {admin ? <div className="flex shrink-0 items-center gap-2 sm:gap-3"><LiveClock /><NotificationDropdown key={`${page}-admin-notifications`} notifications={notifications} read={read} onRead={() => setRead(true)} onDetail={setModal} onHistory={openAdmin} admin /><span aria-hidden="true" className="mx-0.5 hidden h-8 w-px bg-line sm:block" /><button className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors hover:bg-surface sm:gap-3 sm:px-2" aria-label="Lihat profil admin" onClick={() => setModal('profile')}><span className="grid size-10 shrink-0 place-items-center rounded-full border border-[#d5e6da] bg-linear-to-br from-[#e8f3eb] to-[#dcece1] text-sm font-extrabold text-brand-deep shadow-[0_1px_2px_#122d2608]">AD</span><span className="hidden sm:block"><span className="block max-w-48 text-sm font-bold leading-5 text-ink">Admin Persuratan Teknik Lingkungan</span><span className="mt-0.5 block text-xs font-medium text-muted">Administrator</span></span><Icon name="down" size={15} className="hidden text-muted sm:block" /></button></div> : <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        {admin ? <div className="flex shrink-0 items-center gap-2 sm:gap-3"><LiveClock /><NotificationDropdown key={`${page}-admin-notifications`} notifications={notifications} read={read} onRead={() => setRead(true)} onDetail={setModal} onHistory={openAdmin} admin /><span aria-hidden="true" className="mx-0.5 hidden h-8 w-px bg-line sm:block" /><button className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors hover:bg-surface sm:gap-3 sm:px-2" aria-label="Lihat profil admin" onClick={() => { setProfileEditing(false); setModal('profile') }}><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-[#d5e6da] bg-linear-to-br from-[#e8f3eb] to-[#dcece1] text-sm font-extrabold text-brand-deep shadow-[0_1px_2px_#122d2608]">{currentProfile?.avatar_url ? <img src={currentProfile.avatar_url} alt="" className="h-full w-full object-cover" /> : 'AD'}</span><span className="hidden sm:block"><span className="block max-w-48 text-sm font-bold leading-5 text-ink">{currentProfile?.name ?? 'Admin Persuratan Teknik Lingkungan'}</span><span className="mt-0.5 block text-xs font-medium text-muted">Administrator</span></span><Icon name="down" size={15} className="hidden text-muted sm:block" /></button></div> : <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <LiveClock />
           <NotificationDropdown key={page} notifications={notifications} read={read} onRead={() => setRead(true)} onDetail={setModal} onHistory={() => history()} />
           <span aria-hidden="true" className="mx-0.5 hidden h-8 w-px bg-line sm:block" />
-          <button className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors hover:bg-surface sm:gap-3 sm:px-2" aria-label="Lihat profil mahasiswa" onClick={() => setModal('profile')}><span className="grid size-10 shrink-0 place-items-center rounded-full border border-[#d5e6da] bg-linear-to-br from-[#e8f3eb] to-[#dcece1] text-sm font-extrabold text-brand-deep shadow-[0_1px_2px_#122d2608]">YM</span><span className="hidden sm:block"><span className="block text-sm font-bold leading-5 text-ink">{profile.name}</span><span className="mt-0.5 block text-xs font-medium text-muted">Mahasiswa</span></span><Icon name="down" size={15} className="hidden text-muted sm:block" /></button>
+          <button className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors hover:bg-surface sm:gap-3 sm:px-2" aria-label="Lihat profil mahasiswa" onClick={() => { setProfileEditing(false); setModal('profile') }}><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-[#d5e6da] bg-linear-to-br from-[#e8f3eb] to-[#dcece1] text-sm font-extrabold text-brand-deep shadow-[0_1px_2px_#122d2608]">{currentProfile?.avatar_url ? <img src={currentProfile.avatar_url} alt="" className="h-full w-full object-cover" /> : (currentProfile?.name ?? 'M').split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span><span className="hidden sm:block"><span className="block text-sm font-bold leading-5 text-ink">{currentProfile?.name ?? 'Memuat profil…'}</span><span className="mt-0.5 block text-xs font-medium text-muted">Mahasiswa</span></span><Icon name="down" size={15} className="hidden text-muted sm:block" /></button>
         </div>}
       </header>
-      <main id="main-content" key={page} className="mx-auto max-w-[1536px] px-4 pt-7 pb-12 motion-safe:animate-page-enter sm:px-7 sm:pt-8 lg:px-10">
-        <div className={`mb-6 flex flex-wrap items-end justify-between gap-4 ${page === 'Dashboard' ? '' : 'rounded-2xl bg-linear-to-br from-[#102a4b] via-[#17385f] to-[#284d70] px-5 py-5 text-white shadow-[0_10px_28px_-20px_#102a4b80] sm:px-6'} ${admin ? 'mb-7' : ''}`}>
-          <div className="max-w-3xl"><h1 ref={pageHeading} tabIndex={-1} className={`font-display font-extrabold tracking-[-.04em] ${page === 'Dashboard' ? 'text-ink' : 'text-white'} ${admin ? 'text-[30px] leading-tight sm:text-[36px]' : 'text-[28px] sm:text-[32px]'}`}>{page === 'Dashboard' ? 'Dashboard Persuratan' : page === 'Buat Surat' ? 'Buat Pengajuan Surat' : page === 'Panel Admin' ? 'Ringkasan Admin' : page}</h1><p className={`mt-2 leading-6 ${page === 'Dashboard' ? 'text-muted' : 'text-white/75'} ${admin ? 'text-base' : 'text-[15px]'}`}>{{ Dashboard: 'Kelola dan pantau pengajuan surat akademik Anda dalam satu tempat.', 'Buat Surat': 'Pilih surat, lengkapi data, lalu tinjau sebelum mengirim.', 'Riwayat Surat': 'Temukan pengajuan, pantau status, dan unduh surat yang telah disetujui.', 'Pusat Bantuan': 'Panduan untuk menggunakan layanan persuratan mahasiswa.', 'Panel Admin': 'Pantau kondisi persuratan dan pengajuan yang perlu ditinjau.', 'Kelola Pengajuan': 'Tinjau pengajuan mahasiswa dan tentukan hasil verifikasinya.', 'Data Mahasiswa': 'Lihat daftar mahasiswa yang mengajukan surat melalui Persuratan Teknik Lingkungan.', Laporan: 'Pantau volume pengajuan dan hasil verifikasi surat.' }[page]}</p></div>
-          {(page === 'Dashboard' || admin) && <span className={`flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ${page === 'Dashboard' ? 'border border-line bg-white text-muted' : 'border border-white/20 bg-white/10 text-white'}`}><Icon name="calendar" size={17} />{dateText(new Date(), true)}</span>}
-          {page === 'Riwayat Surat' && <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-brand-deep transition-colors hover:bg-[#e7f3e9]" onClick={() => create()}><Icon name="plus" size={18} />Buat Surat</button>}
+    <main id="main-content" key={page} aria-busy={dataLoading} className="relative mx-auto max-w-[1440px] px-4 pt-6 pb-10 motion-safe:animate-page-enter sm:px-6 sm:pt-7 lg:px-8 lg:pt-8 xl:px-10">
+        <div className={`mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5 ${admin ? 'mb-7' : ''}`}>
+          <div className="max-w-3xl"><h1 ref={pageHeading} tabIndex={-1} className={`font-display font-bold tracking-[-.035em] text-dashboard-black ${admin ? 'text-[28px] leading-tight sm:text-[32px]' : 'text-[26px] sm:text-[30px]'}`}>{page === 'Dashboard' ? 'Dashboard Persuratan' : page === 'Buat Surat' ? 'Buat Pengajuan Surat' : page === 'Panel Admin' ? 'Ringkasan Admin' : page}</h1><p className="mt-1.5 leading-6 text-muted">{{ Dashboard: 'Status dan aktivitas pengajuan surat Anda.', 'Buat Surat': 'Pilih jenis surat dan lengkapi data pengajuan.', 'Riwayat Surat': 'Periksa status pengajuan dan unduh surat yang disetujui.', 'Pusat Bantuan': 'Jawaban untuk proses pengajuan surat.', 'Panel Admin': 'Ringkasan pengajuan dan antrean verifikasi.', 'Kelola Pengajuan': 'Periksa data pemohon dan tetapkan hasil verifikasi.', 'Data Mahasiswa': 'Mahasiswa yang tercatat melalui pengajuan surat.', Laporan: 'Ringkasan pengajuan berdasarkan jenis dan hasil verifikasi.' }[page]}</p></div>
+          {(page === 'Dashboard' || admin) && <span className="flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm font-medium text-muted"><Icon name="calendar" size={17} />{dateText(new Date(), true)}</span>}
+          {page === 'Riwayat Surat' && <button className={`${primary} rounded-lg`} onClick={() => create()}><Icon name="plus" size={18} />Buat Surat</button>}
         </div>
-        {alert && <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#bce6d3] bg-[#e7f7ee] px-4 text-sm text-[#146747]"><Icon name="check" />{alert}<button className={`${iconButton} ml-auto`} aria-label="Tutup pemberitahuan" onClick={() => setAlert('')}><Icon name="close" size={17} /></button></div>}
+        {dataLoading && <div role="status" aria-label="Memuat data" className="absolute inset-x-0 top-[106px] bottom-0 z-20 mx-4 space-y-5 bg-[#f7f9f7] pb-8 sm:top-[112px] sm:mx-6 lg:mx-8 xl:mx-10"><span className="sr-only">Memuat data…</span><div aria-hidden="true" className="h-36 rounded-2xl bg-[#dfe8e2] motion-safe:animate-pulse sm:h-40" /><div className={`grid gap-3 ${admin ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-2 xl:grid-cols-4'}`}>{Array.from({ length: admin ? 6 : 4 }, (_, index) => <div key={index} className="min-h-28 rounded-2xl border border-line bg-white p-4"><div className="size-10 rounded-xl bg-[#e5ebe7] motion-safe:animate-pulse" /><div className="mt-4 h-4 w-2/3 rounded bg-[#e5ebe7] motion-safe:animate-pulse" /><div className="mt-2 h-6 w-1/3 rounded bg-[#dfe8e2] motion-safe:animate-pulse" /></div>)}</div><div className="grid gap-5 xl:grid-cols-2">{Array.from({ length: 2 }, (_, index) => <div key={index} className="min-h-56 rounded-2xl border border-line bg-white p-5"><div className="h-5 w-2/5 rounded bg-[#e5ebe7] motion-safe:animate-pulse" /><div className="mt-5 space-y-3">{Array.from({ length: 4 }, (_, row) => <div key={row} className="h-10 rounded-lg bg-[#edf1ee] motion-safe:animate-pulse" />)}</div></div>)}</div></div>}
+        {alert && <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm text-ink"><Icon name="info" className="text-brand" />{alert}<button className={`${iconButton} ml-auto`} aria-label="Tutup pemberitahuan" onClick={() => setAlert('')}><Icon name="close" size={17} /></button></div>}
         {page === 'Dashboard' && <>
-          <section aria-labelledby="welcome" className="welcome-panel relative isolate mb-8 overflow-hidden rounded-[22px] bg-linear-to-br from-[#103d32] via-brand to-[#28765b] px-5 py-7 text-white shadow-[0_18px_40px_-24px_#103d3270] sm:px-8 sm:py-8 lg:min-h-[236px] lg:px-9">
-            <Art />
-            <div className="relative max-w-[530px] lg:max-w-[51%]">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-[.08em]"><Icon name="spark" size={13} /> LAYANAN AKADEMIK DIGITAL</span>
-              <h2 id="welcome" className="mt-4 font-display text-[26px] leading-tight font-extrabold tracking-[-.035em] sm:text-[34px]">Selamat datang, Yayan!</h2>
-              <p className="mt-2 max-w-[415px] text-[15px] leading-[1.7] text-white/80">Ajukan surat akademik, pantau statusnya, dan unduh dokumen yang sudah disetujui.</p>
-              <button onClick={() => create()} className="mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-brand-deep shadow-[0_4px_12px_#082c1f30] transition-all hover:-translate-y-0.5 hover:bg-brand-soft"><Icon name="plus" size={18} />Buat Pengajuan Baru</button>
-            </div>
-          </section>
+          <div className="mb-6">
+            <section aria-labelledby="welcome" className="relative isolate overflow-hidden rounded-2xl bg-brand px-5 py-6 text-white sm:px-7 sm:py-7">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -bottom-20 size-64 rounded-full bg-white/10 blur-3xl sm:-right-8 sm:-bottom-24 sm:size-80" />
+              <img aria-hidden="true" src="/Logo%20Teknik%20Lingkungan%20UNSIKA.png" alt="" className="pointer-events-none absolute top-1/2 right-5 z-0 hidden w-48 -translate-y-1/2 brightness-0 opacity-[.22] invert drop-shadow-[0_8px_22px_#092f2440] sm:block sm:right-7 sm:w-56 lg:right-9 lg:w-72" />
+              <div className="relative z-10 flex h-full items-center justify-between gap-5">
+              <div className="max-w-2xl lg:pr-28">
+                <p className="text-sm font-semibold text-white/75">Portal Persuratan Teknik Lingkungan</p>
+                <h2 id="welcome" className="mt-3 font-display text-[26px] leading-tight font-extrabold tracking-[-.035em] sm:text-[34px]">Selamat datang, {currentProfile?.name?.split(' ')[0] ?? 'mahasiswa'}.</h2>
+                <p className="mt-2 max-w-[540px] text-[15px] leading-6 text-white/80">Ajukan surat akademik dan pantau prosesnya dari akun Anda.</p>
+                <button onClick={() => create()} className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-bold text-brand-deep transition-colors hover:bg-brand-soft"><Icon name="plus" size={18} />Ajukan surat</button>
+              </div>
+              </div>
+            </section>
+          </div>
           <section aria-labelledby="summary" className="mb-6">
-            <h2 id="summary" className="mb-4 font-display text-xl font-extrabold tracking-[-.025em]">Ringkasan Pengajuan</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-              {stats.map(stat => <button key={stat.title} onClick={() => history(stat.status)} className={`${panel} group flex min-h-[154px] min-w-0 flex-col rounded-2xl p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-edge hover:shadow-[0_10px_24px_-18px_#122d2650] sm:p-5`}><div className="flex items-center justify-between gap-1"><span className={`grid size-11 shrink-0 place-items-center rounded-xl ${stat.color}`}><Icon name={stat.icon} size={20} /></span><Icon name="chevron" size={16} className="text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" /></div><div className="mt-auto pt-3"><p className="text-sm font-semibold text-muted">{stat.title}</p><p className="mt-0.5 font-display text-[30px] leading-tight font-extrabold tabular-nums">{letters.filter(letter => stat.status === 'Semua status' || letter.status === stat.status).length}</p><p className="mt-1 text-xs leading-4 text-muted">{stat.caption}</p></div></button>)}
+            <h2 id="summary" className="mb-3 font-display text-lg font-bold tracking-[-.02em] text-dashboard-black">Status pengajuan</h2>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {stats.map(stat => <button key={stat.title} onClick={() => history(stat.status)} className={`${panel} group relative isolate flex min-h-28 min-w-0 overflow-hidden rounded-xl p-3.5 text-left transition-colors hover:border-brand-edge hover:bg-[#fbfdfb] sm:p-4`}><Icon aria-hidden="true" name={stat.icon} size={54} className={`pointer-events-none absolute top-[44%] right-2 z-0 -translate-y-1/2 opacity-[.10] ${stat.status === 'Diproses' ? 'text-dashboard-orange' : stat.status === 'Ditolak' ? 'text-danger' : 'text-dashboard-teal'}`} /><span className="relative z-10 min-w-0 flex-1"><span className="block max-w-[78%] text-xs leading-5 font-semibold text-muted sm:text-sm">{stat.title}</span><span className="mt-2 block font-display text-2xl font-extrabold tabular-nums text-dashboard-black">{letters.filter(letter => stat.status === 'Semua status' || letter.status === stat.status).length}</span></span><Icon name="chevron" size={15} className="absolute right-3 bottom-3 z-10 text-muted transition-transform group-hover:translate-x-0.5" /></button>)}
             </div>
           </section>
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.75fr)_minmax(310px,.9fr)]">
-            <section aria-labelledby="recent" className={`${panel} overflow-hidden rounded-2xl`}><div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-4 sm:px-6"><div><h2 id="recent" className="font-display text-xl font-extrabold tracking-[-.025em]">Pengajuan Terbaru</h2><p className="mt-1 text-sm text-muted">Pantau status surat terakhir Anda.</p></div><button onClick={() => history()} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-bold text-brand transition-colors hover:bg-brand-soft">Lihat riwayat <Icon name="arrow" size={16} /></button></div><LetterList letters={letters.slice(0, 4)} onDetail={setModal} /></section>
-            <section aria-labelledby="quick" className={`${panel} rounded-2xl p-5 sm:p-6`}><h2 id="quick" className="font-display text-xl font-extrabold tracking-[-.025em]">Layanan Cepat</h2><p className="mt-1 text-sm text-muted">Pilih surat yang Anda perlukan.</p>
-              <div className="mt-4 divide-y divide-line">{services.map((service, index) => <button key={service.name} onClick={() => create(index)} className="flex min-h-[76px] w-full items-center gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-surface"><span className={`grid size-11 shrink-0 place-items-center rounded-xl ${service.color}`}><Icon name={service.icon} size={19} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-bold leading-5">{service.short}</span><span className="mt-1 block text-[13px] leading-5 text-muted">{service.desc}</span></span><Icon name="chevron" size={16} className="text-muted" /></button>)}</div>
+            <section aria-labelledby="recent" className={`${panel} overflow-hidden rounded-2xl`}><div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-4 sm:px-6"><div><h2 id="recent" className="font-display text-xl font-extrabold tracking-[-.025em] text-dashboard-black">Pengajuan Terbaru</h2><p className="mt-1 text-sm text-muted">Pantau status surat terakhir Anda.</p></div><button onClick={() => history()} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-bold text-dashboard-teal transition-colors hover:bg-dashboard-teal-soft">Lihat riwayat <Icon name="arrow" size={16} /></button></div><LetterList letters={letters.slice(0, 4)} onDetail={setModal} onDownload={handleDownload} downloadingId={downloadingId} /></section>
+            <section aria-labelledby="quick" className={`${panel} rounded-2xl p-5 sm:p-6`}><h2 id="quick" className="font-display text-xl font-extrabold tracking-[-.025em] text-dashboard-black">Pilihan Surat</h2><p className="mt-1 text-sm text-muted">3 surat yang paling sering diunduh untuk dicetak.</p>
+              <div className="mt-4 space-y-2.5">{popularTemplates.length ? popularTemplates.map(template => { const index = serviceApiTypes.indexOf(template.type as typeof serviceApiTypes[number]); return <button key={template.id} onClick={() => create(index)} className="group flex min-h-[78px] w-full items-center gap-3 rounded-xl border border-[#d5e1d9] bg-[#fbfdfb] px-3.5 py-3 text-left shadow-[0_1px_3px_#17365c08] transition-all hover:border-brand hover:bg-white hover:shadow-[0_8px_18px_-14px_#17365c40] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><span className="min-w-0 flex-1"><span className="block text-sm leading-5 font-extrabold text-ink">{template.name}</span><span className="mt-1 block text-[13px] leading-5 text-muted">{template.description}</span></span><span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand transition-colors group-hover:bg-brand group-hover:text-white"><Icon name="chevron" size={16} /></span></button>}) : <p className="rounded-xl border border-dashed border-line px-3.5 py-5 text-sm leading-6 text-muted">Belum ada template surat aktif.</p>}</div>
             </section>
           </div>
         </>}
         {admin && page === 'Panel Admin' && <>
-          <section className="relative mb-6 grid gap-5 overflow-hidden rounded-2xl border border-[#cbded0] bg-white p-5 shadow-[0_4px_16px_-12px_#122d2640] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6 lg:p-7" aria-label="Antrean tinjauan"><div className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-brand" /><div className="min-w-0 pl-1"><div className="flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-2 rounded-full bg-[#eaf4ed] px-3 py-1.5 text-xs font-bold tracking-[.08em] text-brand-deep"><Icon name="clock" size={15} />ANTREAN TINJAUAN</span><span className="inline-flex min-w-7 items-center justify-center rounded-full bg-[#fff0d7] px-2 py-1 text-xs font-extrabold text-[#865212]">{pending}</span></div><p className="mt-3 font-display text-xl font-extrabold tracking-[-.025em] text-ink sm:text-2xl">{pending} pengajuan menunggu keputusan</p><p className="mt-1 text-sm leading-6 text-muted">Tinjau dan perbarui status pengajuan mahasiswa.</p></div><button className={`${primary} min-h-12 w-full rounded-xl px-5 sm:w-auto`} onClick={openAdmin}>Lihat Antrean<Icon name="arrow" size={17} /></button></section>
-          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4" aria-label="Ringkasan status pengajuan">{stats.map(stat => <div key={stat.status} className={`${panel} min-h-[148px] rounded-2xl p-4 sm:min-h-[164px] sm:p-5`}><span className={`grid size-10 place-items-center rounded-xl ${stat.color}`}><Icon name={stat.icon} size={19} /></span><div className="mt-3 flex items-end justify-between gap-2"><span className="text-sm font-semibold text-muted">{stat.title}</span><span className="font-display text-3xl leading-none font-extrabold tabular-nums text-ink">{letters.filter(letter => stat.status === 'Semua status' || letter.status === stat.status).length}</span></div><p className="mt-2 text-xs leading-4 text-muted">{stat.caption}</p></div>)}</div>
+           <section className="mb-6 grid gap-4 rounded-2xl border border-line bg-white p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6" aria-label="Antrean tinjauan"><div className="min-w-0"><p className="text-sm font-semibold text-muted">Antrean tinjauan</p><p className="mt-1 font-display text-xl font-bold tracking-[-.02em] text-dashboard-black sm:text-2xl">{pending} pengajuan menunggu keputusan</p><p className="mt-1 text-sm leading-6 text-muted">Buka pengajuan untuk memeriksa data dan memberi keputusan.</p></div><button className={`${primary} w-full rounded-xl sm:w-auto`} onClick={openAdmin}>Buka antrean<Icon name="arrow" size={17} /></button></section>
+          <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4" aria-label="Ringkasan persuratan">{stats.map(stat => <div key={stat.status} className={`${panel} relative isolate min-h-[148px] overflow-hidden p-4 sm:min-h-[152px] sm:p-5`}><Icon aria-hidden="true" name={stat.icon} size={60} className={`pointer-events-none absolute top-1/2 right-3 z-0 -translate-y-1/2 opacity-[.10] ${stat.status === 'Diproses' ? 'text-dashboard-orange' : stat.status === 'Ditolak' ? 'text-danger' : 'text-dashboard-teal'}`} /><div className="relative z-10 flex min-h-[112px] flex-col items-start"><span className="max-w-[72%] text-xs leading-5 font-semibold text-muted sm:text-sm">{stat.title}</span><span className="mt-2 font-display text-3xl leading-none font-extrabold tabular-nums text-dashboard-black">{letters.filter(letter => stat.status === 'Semua status' || letter.status === stat.status).length}</span><p className="mt-auto pt-2 text-[11px] leading-4 text-muted sm:text-xs">{stat.caption}</p></div></div>)}<button type="button" onClick={() => go('Data Mahasiswa')} className={`${panel} group relative isolate min-h-[148px] overflow-hidden p-4 text-left transition-all hover:border-dashboard-teal hover:shadow-[0_10px_24px_-18px_#006e7f50] sm:min-h-[152px] sm:p-5`}><Icon aria-hidden="true" name="grad" size={64} className="pointer-events-none absolute top-1/2 right-3 z-0 -translate-y-1/2 text-brand opacity-[.10] transition-opacity group-hover:opacity-[.16]" /><span className="relative z-10 block max-w-[72%] text-xs leading-5 font-semibold text-muted sm:text-sm">Mahasiswa tercatat</span><span className="relative z-10 mt-2 block font-display text-3xl leading-none font-extrabold tabular-nums text-dashboard-black">{studentRecords.length}</span><p className="relative z-10 mt-auto pt-2 text-[11px] leading-4 text-muted sm:text-xs">Lihat data mahasiswa</p></button><button type="button" onClick={() => go('Template Surat')} className={`${panel} group relative isolate min-h-[148px] overflow-hidden p-4 text-left transition-all hover:border-dashboard-teal hover:shadow-[0_10px_24px_-18px_#006e7f50] sm:min-h-[152px] sm:p-5`}><Icon aria-hidden="true" name="file" size={64} className="pointer-events-none absolute top-1/2 right-3 z-0 -translate-y-1/2 text-dashboard-orange opacity-[.12] transition-opacity group-hover:opacity-[.18]" /><span className="relative z-10 block max-w-[72%] text-xs leading-5 font-semibold text-muted sm:text-sm">Template aktif</span><span className="relative z-10 mt-2 block font-display text-3xl leading-none font-extrabold tabular-nums text-dashboard-black">{templates.filter(template => template.active).length}</span><p className="relative z-10 mt-auto pt-2 text-[11px] leading-4 text-muted sm:text-xs">Tersedia untuk pengajuan</p></button></div>
           <div className="mb-6 grid items-start gap-5 xl:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
-            <section className={`${panel} rounded-2xl p-4 sm:p-5`} aria-labelledby="weekly-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="weekly-title" className="font-display text-lg font-extrabold tracking-[-.02em]">Aktivitas Pengajuan</h2><p className="mt-1 text-sm text-muted">Volume surat masuk selama 7 hari terakhir.</p></div><span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1.5 text-xs font-semibold text-brand-deep"><span className="size-2 rounded-full bg-brand" />Pengajuan</span></div><div className="mt-5 grid h-40 grid-cols-7 items-end gap-2 border-b border-line px-1 sm:gap-3" role="img" aria-label={`Grafik pengajuan tujuh hari terakhir. Total ${weeklySubmissions.reduce((sum, item) => sum + item.count, 0)} pengajuan.`}>{weeklySubmissions.map(item => <div key={item.date.toISOString()} className="flex h-full min-w-0 flex-col items-center justify-end gap-2"><span className="text-xs font-semibold tabular-nums text-muted">{item.count || ''}</span><div className={`w-full max-w-8 rounded-t-lg transition-[height] ${item.count ? 'bg-brand' : 'bg-[#e7eee9]'}`} style={{ height: `${item.count ? Math.max(12, item.count / weeklyMax * 72) : 4}%` }} /><span className="pb-2 text-[11px] font-medium text-muted">{item.label}</span></div>)}</div><p className="mt-3 text-xs text-muted">Total minggu ini: <strong className="text-ink">{weeklySubmissions.reduce((sum, item) => sum + item.count, 0)} pengajuan</strong></p></section>
+            <section className={`${panel} rounded-2xl p-4 sm:p-5`} aria-labelledby="weekly-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="weekly-title" className="font-display text-lg font-extrabold tracking-[-.02em] text-dashboard-black">Aktivitas Pengajuan</h2><p className="mt-1 text-sm text-muted">Volume surat masuk selama 7 hari terakhir.</p></div><span className="inline-flex items-center gap-1.5 rounded-full bg-dashboard-teal-soft px-2.5 py-1.5 text-xs font-semibold text-dashboard-teal"><span className="size-2 rounded-full bg-dashboard-teal" />Pengajuan</span></div><div className="mt-5 grid h-40 grid-cols-7 items-end gap-2 border-b border-line px-1 sm:gap-3" role="img" aria-label={`Grafik pengajuan tujuh hari terakhir. Total ${weeklySubmissions.reduce((sum, item) => sum + item.count, 0)} pengajuan.`}>{weeklySubmissions.map(item => <div key={item.date.toISOString()} title={`${dateText(item.date, true)} · ${item.count} pengajuan`} aria-label={`${dateText(item.date, true)}: ${item.count} pengajuan`} className="group relative flex h-full min-w-0 cursor-help flex-col items-center justify-end gap-2"><span className="text-xs font-semibold tabular-nums text-muted">{item.count || ''}</span><div className={`w-full max-w-8 rounded-t-lg transition-[height,filter] group-hover:brightness-90 ${item.count ? 'bg-dashboard-teal' : 'bg-dashboard-teal-soft'}`} style={{ height: `${item.count ? Math.max(12, item.count / weeklyMax * 72) : 4}%` }} /><span className="pb-2 text-[11px] font-medium text-muted">{item.label}</span><span aria-hidden="true" className="pointer-events-none absolute bottom-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#102a4b] px-2.5 py-1.5 text-[11px] font-semibold text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">{item.label} · {item.count} pengajuan</span></div>)}</div><p className="mt-3 text-xs text-muted">Total minggu ini: <strong className="text-dashboard-black">{weeklySubmissions.reduce((sum, item) => sum + item.count, 0)} pengajuan</strong></p></section>
             <section className={`${panel} overflow-hidden rounded-2xl`} aria-labelledby="queue-title"><div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5"><div><h2 id="queue-title" className="font-display text-lg font-extrabold tracking-[-.02em]">Perlu Ditinjau</h2><p className="mt-1 text-sm text-muted">Pengajuan yang masih menunggu keputusan.</p></div><button className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-bold text-brand transition-colors hover:bg-brand-soft" onClick={openAdmin}>Semua antrean<Icon name="arrow" size={16} /></button></div>{reviewQueue.length ? <><table className="hidden w-full text-left text-sm md:table"><thead className="border-y border-line bg-[#f7f9f7] text-xs tracking-[.035em] text-muted uppercase"><tr><th scope="col" className="px-5 py-3 font-bold">Pengajuan</th><th scope="col" className="px-4 py-3 font-bold">Pemohon</th><th scope="col" className="px-4 py-3 font-bold">Tanggal</th><th scope="col" className="px-5 py-3 text-right font-bold">Aksi</th></tr></thead><tbody>{reviewQueue.map(letter => <tr key={letter.id} className="border-b border-line last:border-b-0"><td className="px-5 py-3.5"><p className="font-semibold text-ink">{services[letter.type].name}</p><p className="mt-0.5 text-xs font-medium text-muted">{letter.id}</p></td><td className="px-4 py-3.5"><p className="font-medium text-ink">{letter.name}</p><p className="mt-0.5 text-xs text-muted">{letter.npm}</p></td><td className="whitespace-nowrap px-4 py-3.5 text-muted">{dateText(letter.date)}</td><td className="px-5 py-2 text-right"><button className={reviewButton} onClick={() => setModal(letter)}><Icon name="eye" size={16} />Tinjau</button></td></tr>)}</tbody></table><ul className="divide-y divide-line border-t border-line md:hidden">{reviewQueue.map(letter => <li key={letter.id} className="flex items-center justify-between gap-3 px-4 py-3.5"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{services[letter.type].name}</p><p className="mt-1 text-xs text-muted">{letter.id} · {letter.name} · {dateText(letter.date)}</p></div><button className={`${reviewButton} shrink-0`} onClick={() => setModal(letter)}><Icon name="eye" size={16} />Tinjau</button></li>)}</ul></> : <div className="border-t border-line px-5 py-8 text-center"><span className="mx-auto grid size-10 place-items-center rounded-full bg-[#e7f7ee] text-[#146747]"><Icon name="check" size={20} /></span><p className="mt-2 text-sm font-semibold text-ink">Semua pengajuan sudah ditinjau</p><p className="mt-1 text-xs text-muted">Pengajuan baru akan muncul di antrean ini.</p></div>}</section>
           </div>
         </>}
@@ -628,22 +1067,34 @@ function App() {
             <Dropdown label="Urutkan pengajuan" value={order} options={['Terbaru', 'Terlama']} onChange={setOrder} />
           </div>
           <div key={`${visiblePage}-${query}-${filter}-${order}`} className="motion-safe:animate-history-enter">
-            <LetterList letters={visibleResults} onDetail={setModal} admin={admin} />
+            <LetterList letters={visibleResults} onDetail={setModal} onDownload={handleDownload} downloadingId={downloadingId} admin={admin} />
           </div>
           <div className="flex flex-col gap-3 border-t border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <p aria-live="polite" className="text-sm text-muted">Menampilkan <span className="font-semibold text-ink">{results.length ? (visiblePage - 1) * pageSize + 1 : 0}–{Math.min(visiblePage * pageSize, results.length)}</span> dari <span className="font-semibold text-ink">{results.length}</span> pengajuan</p>
             <Pagination page={visiblePage} totalItems={results.length} pageSize={pageSize} onChange={setHistoryPage} />
           </div>
         </section>}
-        {page === 'Buat Surat' && <Wizard key={wizardKey} initialType={initialType} onCancel={() => go('Dashboard')} onSubmit={submit} />}
+        {page === 'Buat Surat' && <Wizard key={wizardKey} initialType={initialType} blockedTypes={blockedTypes} templates={templates} student={{ name: currentProfile?.name ?? '', npm: currentProfile?.npm ?? '', prodi: currentProfile?.study_program ?? 'Teknik Lingkungan' }} onCancel={() => go('Dashboard')} onSubmit={submit} />}
+        {admin && page === 'Template Surat' && <section className={`${panel} overflow-hidden rounded-2xl`} aria-label="Template surat">
+          <div className="border-b border-line px-4 py-4 sm:px-6"><h2 className="font-display text-xl font-extrabold tracking-[-.025em]">Template Surat</h2><p className="mt-1 text-sm text-muted">Template resmi yang tersedia untuk kebutuhan pengajuan mahasiswa.</p></div>
+          {admin && <form onSubmit={uploadTemplate} className="grid gap-3 border-b border-line bg-[#fbfcfb] p-4 sm:grid-cols-2 sm:p-6">
+            <label className="grid gap-1.5 text-xs font-semibold text-muted">Nama template<input required maxLength={160} value={templateName} onChange={event => setTemplateName(event.target.value)} className={field} placeholder="Contoh: Template Surat Aktif" /></label>
+            <Dropdown label="Jenis surat" value={services[serviceApiTypes.indexOf(templateType as typeof serviceApiTypes[number])]?.name ?? 'Pilih jenis surat'} options={['Pilih jenis surat', ...services.map(service => service.name)]} error={templateTypeError ? 'Pilih jenis surat.' : undefined} onChange={value => { setTemplateType(value === 'Pilih jenis surat' ? '' : serviceApiTypes[services.findIndex(service => service.name === value)]); setTemplateTypeError(false) }} />
+            <label className="grid gap-1.5 text-xs font-semibold text-muted sm:col-span-2">Keterangan untuk mahasiswa (maksimal 300 karakter)<textarea required maxLength={300} value={templateDescription} onChange={event => setTemplateDescription(event.target.value)} className={field} rows={2} placeholder="Jelaskan kegunaan dan syarat surat ini." /></label>
+            <p className="rounded-lg bg-brand-soft p-3 text-xs leading-5 text-brand-deep sm:col-span-2">Kolom mahasiswa dibuat otomatis dari penanda di dokumen. Tulis <code className="font-bold">{'{{Nama Perusahaan}}'}</code> di bagian yang perlu diisi. Untuk data otomatis, gunakan <code className="font-bold">{'{{nomor_surat}}'}</code>, <code className="font-bold">{'{{hal_surat}}'}</code>, dan <code className="font-bold">{'{{tanggal_surat}}'}</code>. Tambahkan tanda tanya untuk kolom opsional: <code className="font-bold">{'{{Catatan?}}'}</code>.</p>
+            <label className="grid gap-1.5 text-xs font-semibold text-muted">Template Word (.docx, maksimal 10 MB)<span className="relative flex h-12 min-w-0 items-center gap-3 rounded-xl border border-line bg-white px-2.5 shadow-[0_1px_2px_#102a4b08] transition-colors hover:border-brand-edge focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/10"><span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-soft px-3 text-sm font-semibold text-brand-deep"><Icon name="upload" size={16} />Pilih file</span><span className="min-w-0 flex-1 truncate text-sm font-normal text-muted" title={templateFile?.name}>{templateFile?.name ?? 'Belum ada file dipilih'}</span><input required type="file" accept=".docx" aria-label="Pilih template Word DOCX" onChange={event => setTemplateFile(event.target.files?.[0] ?? null)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></span></label>
+            <div className="flex items-end"><button type="submit" disabled={uploadingTemplate} aria-busy={uploadingTemplate} className={`${primary} min-h-12 w-full sm:w-auto disabled:cursor-wait disabled:opacity-70`}>{uploadingTemplate ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Mengunggah template…</> : <><Icon name="file" size={17} />Unggah template</>}</button></div>
+          </form>}
+          {dataLoading ? <p className="px-5 py-10 text-center text-sm text-muted">Memuat template dari server…</p> : templates.length ? <ul className="divide-y divide-line">{templates.map(template => <li key={template.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name="file" size={19} /></span><div className="min-w-0 flex-1"><p className="font-semibold text-ink wrap-anywhere">{template.name}</p><p className="mt-1 text-sm text-muted wrap-anywhere">{template.description}</p><p className="mt-1 text-xs text-muted wrap-anywhere">{template.original_name} · {template.type ? services[serviceApiTypes.indexOf(template.type as typeof serviceApiTypes[number])]?.name : 'Semua jenis surat'}</p></div></div><div className="flex flex-wrap gap-2 sm:shrink-0 sm:flex-nowrap"><a href={new URL(template.url, import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1').toString()} target="_blank" rel="noreferrer" className={secondary}><Icon name="eye" size={16} />Lihat berkas</a><button type="button" disabled={deletingTemplateId !== null} className={`${secondary} disabled:opacity-60`} onClick={() => setEditingTemplate(template)}><Icon name="edit" size={16} />Edit</button><button type="button" disabled={deletingTemplateId !== null} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-danger-border bg-white px-4 text-sm font-semibold text-danger-ink transition-colors hover:border-danger hover:bg-danger-soft disabled:cursor-wait disabled:opacity-60" onClick={() => setTemplateToDelete(template)}><Icon name="trash" size={16} />Hapus</button></div></li>)}</ul> : <p className="px-5 py-10 text-center text-sm text-muted">Belum ada template yang diunggah admin.</p>}
+        </section>}
         {page === 'Data Mahasiswa' && <section className={`${panel} overflow-hidden rounded-2xl`} aria-label="Data mahasiswa">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-6"><div><h2 className="font-display text-xl font-extrabold tracking-[-.025em]">Daftar Mahasiswa</h2><p className="mt-1 text-sm text-muted">Mahasiswa yang tercatat pada pengajuan surat.</p></div><span className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-muted">{students.length} mahasiswa</span></div>
           <label className="relative block p-4 sm:px-6"><span className="mb-1.5 block text-xs font-semibold text-muted">Cari mahasiswa</span><span className="relative block max-w-xl"><Icon name="search" size={18} className="pointer-events-none absolute top-3.5 left-3 text-muted" /><input type="search" className={`${field} pl-10`} placeholder="Cari nama, NPM, atau program studi..." value={query} onChange={event => setQuery(event.target.value)} /></span></label>
-          {students.length ? <div className="divide-y divide-line border-t border-line">{students.map(student => { const studentLetters = letters.filter(letter => letter.npm === student.npm); const latest = [...studentLetters].sort((a, b) => +b.date - +a.date)[0]; return <div key={student.npm} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-extrabold text-brand-deep">{student.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><div className="min-w-0"><p className="font-semibold text-ink">{student.name}</p><p className="mt-0.5 text-sm text-muted">{student.npm} · {student.prodi}</p></div></div><div className="flex flex-wrap items-center gap-3 sm:gap-5"><span className="text-sm text-muted"><strong className="text-ink">{studentLetters.length}</strong> pengajuan</span><StatusBadge status={latest.status} /><button className={secondary} onClick={() => { setQuery(student.npm); setFilter('Semua status'); go('Kelola Pengajuan') }}>Lihat pengajuan<Icon name="arrow" size={16} /></button></div></div> })}</div> : <p className="border-t border-line px-6 py-12 text-center text-sm text-muted">Tidak ada mahasiswa yang cocok dengan pencarian.</p>}
+          {students.length ? <div className="divide-y divide-line border-t border-line">{students.map(student => { const studentLetters = letters.filter(letter => letter.npm === student.npm); const latest = [...studentLetters].sort((a, b) => +b.date - +a.date)[0]; return <div key={student.npm} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-extrabold text-brand-deep">{student.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><div className="min-w-0"><p className="font-semibold text-ink">{student.name}</p><p className="mt-0.5 text-sm text-muted">{student.npm} · {student.prodi}</p></div></div><div className="flex flex-wrap items-center gap-3 sm:gap-5"><span className="text-sm text-muted"><strong className="text-ink">{student.applications_count ?? studentLetters.length}</strong> pengajuan</span>{latest && <StatusBadge status={latest.status} />}<button className={secondary} onClick={() => { setQuery(student.npm); setFilter('Semua status'); go('Kelola Pengajuan') }}>Lihat pengajuan<Icon name="arrow" size={16} /></button></div></div> })}</div> : <p className="border-t border-line px-6 py-12 text-center text-sm text-muted">Tidak ada mahasiswa yang cocok dengan pencarian.</p>}
         </section>}
         {page === 'Laporan' && <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
           <section className={`${panel} rounded-2xl p-4 sm:p-6`} aria-labelledby="report-types"><div className="mb-5"><h2 id="report-types" className="font-display text-xl font-extrabold tracking-[-.025em]">Pengajuan per Jenis Surat</h2><p className="mt-1 text-sm text-muted">Distribusi seluruh pengajuan yang tercatat.</p></div><div className="space-y-5">{services.map((service, index) => { const count = letters.filter(letter => letter.type === index).length; const percent = letters.length ? Math.round(count / letters.length * 100) : 0; return <div key={service.name}><div className="mb-2 flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-ink">{service.name}</span><span className="shrink-0 font-semibold tabular-nums text-muted">{count} <span className="font-normal">({percent}%)</span></span></div><div className="h-2.5 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${percent}%` }} /></div></div> })}</div></section>
-          <section className={`${panel} rounded-2xl p-4 sm:p-6`} aria-labelledby="report-status"><div className="mb-4"><h2 id="report-status" className="font-display text-xl font-extrabold tracking-[-.025em]">Hasil Verifikasi</h2><p className="mt-1 text-sm text-muted">Ringkasan status semua pengajuan.</p></div><div className="space-y-2.5">{stats.map(stat => { const count = letters.filter(letter => stat.status === 'Semua status' || letter.status === stat.status).length; return <div key={stat.status} className="flex items-center justify-between gap-3 rounded-xl border border-line/80 bg-[#fbfcfb] px-3.5 py-3"><span className="flex items-center gap-2.5"><span className={`grid size-9 place-items-center rounded-lg ${stat.color}`}><Icon name={stat.icon} size={17} /></span><span className="text-sm font-semibold text-ink">{stat.title}</span></span><span className="font-display text-xl font-extrabold tabular-nums">{count}</span></div> })}</div><button className={`${primary} mt-5 w-full rounded-xl`} onClick={() => { setFilter('Semua status'); setQuery(''); setOrder('Terbaru'); go('Kelola Pengajuan') }}>Buka semua pengajuan<Icon name="arrow" size={16} /></button></section>
+          <section className={`${panel} rounded-2xl p-4 sm:p-6`} aria-labelledby="report-status"><div className="mb-4"><h2 id="report-status" className="font-display text-xl font-extrabold tracking-[-.025em]">Hasil Verifikasi</h2><p className="mt-1 text-sm text-muted">Ringkasan status semua pengajuan.</p></div><div className="space-y-2.5">{stats.map(stat => { const count = letters.filter(letter => stat.status === 'Semua status' || letter.status === stat.status).length; return <div key={stat.status} className="flex items-center justify-between gap-3 rounded-xl border border-line/80 bg-[#fbfcfb] px-3.5 py-3"><span className="flex items-center gap-2.5"><span className={`grid size-9 place-items-center rounded-lg ${stat.color}`}><Icon name={stat.icon} size={17} /></span><span className="text-sm font-semibold text-ink">{stat.title}</span></span><span className="font-display text-xl font-extrabold tabular-nums">{count}</span></div> })}</div><button type="button" disabled={reportExporting} aria-busy={reportExporting} className={`${primary} mt-5 w-full rounded-xl disabled:cursor-wait disabled:opacity-70`} onClick={() => void handleReportDownload()}>{reportExporting ? <><span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Menyiapkan Excel…</> : <><Icon name="download" size={17} />Unduh Excel</>}</button></section>
         </div>}
         {page === 'Pusat Bantuan' && <section className="w-full" aria-label="Pertanyaan umum">
           <div className="mb-4 flex items-end justify-between gap-3"><div><h2 className="font-display text-xl font-extrabold tracking-[-.025em]">Pertanyaan umum</h2><p className="mt-1 text-sm text-muted">Pilih pertanyaan untuk melihat panduan lengkap.</p></div><span className="hidden rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-deep sm:inline-flex">{faq.length} panduan</span></div>
@@ -661,17 +1112,31 @@ function App() {
     {modal && <Modal title={modal === 'profile' ? admin ? 'Profil Admin' : 'Profil Mahasiswa' : 'Detail Pengajuan'} wide={modal === 'profile'} onClose={() => setModal(null)}>
       {modal === 'profile' ? <div>
         <section className="overflow-hidden rounded-2xl border border-line bg-white" aria-label={admin ? 'Informasi admin' : 'Informasi mahasiswa'}>
-          <div className="h-32 overflow-hidden bg-linear-to-br from-[#1b5945] via-[#4b8a6b] to-[#c7dfcd] sm:h-40"><img src="https://digiletter.marooners.my.id/template/assets/img/pages/profile-banner.png" alt="" className="h-full w-full object-cover" onError={event => { event.currentTarget.style.display = 'none' }} /></div>
-          <div className="px-4 pb-5 sm:px-6"><div className="relative -mt-10 mb-3 grid size-20 place-items-center overflow-hidden rounded-full border-4 border-white bg-brand-soft font-display text-xl font-extrabold text-brand-deep shadow-md sm:size-24">{admin ? 'AD' : 'YM'}{!admin && <img src="https://digiletter.marooners.my.id/storage/foto-mahasiswa/user_profile.png" alt="Foto Yayan Mulyana" className="absolute inset-0 h-full w-full object-cover" onError={event => { event.currentTarget.style.display = 'none' }} />}</div><h3 className="font-display text-xl font-extrabold tracking-[-.025em]">{admin ? 'Admin Persuratan Teknik Lingkungan' : profile.name}</h3><div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted"><span className="inline-flex items-center gap-1.5"><Icon name={admin ? 'brief' : 'grad'} size={16} className="text-brand" />{admin ? 'Administrator' : 'Mahasiswa'}</span><span className="inline-flex items-center gap-1.5"><Icon name="brief" size={16} className="text-brand" />Universitas Singaperbangsa Karawang</span>{!admin && <span className="inline-flex items-center gap-1.5"><Icon name="calendar" size={16} className="text-brand" />Bergabung Juli 2024</span>}</div></div>
+          <div className="group relative block h-32 overflow-hidden bg-linear-to-br from-[#1b5945] via-[#4b8a6b] to-[#c7dfcd] sm:h-40"><span className="absolute inset-0">{currentProfile?.cover_url && <img src={currentProfile.cover_url} alt="" className="h-full w-full object-cover" />}</span><label className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center gap-2 bg-black/0 text-sm font-bold text-white opacity-0 transition-all group-hover:bg-black/35 group-hover:opacity-100 focus-within:bg-black/35 focus-within:opacity-100">{profileImageSaving === 'cover' ? 'Menyimpan foto latar…' : <><Icon name="edit" size={17} />Ganti foto latar</>}<input aria-label="Ganti foto latar profil" type="file" accept="image/jpeg,image/png,image/webp" disabled={profileImageSaving !== null} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" onChange={event => { void uploadProfileImage('cover', event.currentTarget.files?.[0]); event.currentTarget.value = '' }} /></label>{currentProfile?.cover_url && <button type="button" title="Hapus foto latar" aria-label="Hapus foto latar" disabled={profileImageSaving !== null} className="absolute right-3 top-3 z-20 grid size-10 place-items-center rounded-full border border-white/80 bg-white/95 text-danger shadow-md transition-transform hover:scale-105 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 disabled:cursor-wait disabled:opacity-60" onClick={() => void removeProfileImage('cover')}><Icon name={profileImageSaving === 'cover' ? 'clock' : 'trash'} size={17} /></button>}</div>
+          <div className="px-4 pb-5 sm:px-6"><div className="group relative z-20 -mt-10 mb-3 grid size-20 place-items-center overflow-visible font-display text-xl font-extrabold text-brand-deep sm:size-24"><div className="relative grid size-full place-items-center overflow-hidden rounded-full border-4 border-white bg-brand-soft shadow-md">{currentProfile?.avatar_url ? <img src={currentProfile.avatar_url} alt="" className="h-full w-full object-cover" /> : admin ? 'AD' : (currentProfile?.name ?? 'M').split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase()}<label className="absolute inset-0 z-10 grid cursor-pointer place-items-center bg-black/55 text-[11px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">{profileImageSaving === 'avatar' ? 'Menyimpan…' : 'Ganti foto'}<input aria-label="Ganti foto profil" type="file" accept="image/jpeg,image/png,image/webp" disabled={profileImageSaving !== null} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" onChange={event => { void uploadProfileImage('avatar', event.currentTarget.files?.[0]); event.currentTarget.value = '' }} /></label></div>{currentProfile?.avatar_url && <button type="button" title="Hapus foto profil" aria-label="Hapus foto profil" disabled={profileImageSaving !== null} className="absolute right-0 bottom-0 z-20 grid size-7 place-items-center rounded-full border-2 border-white bg-danger text-white shadow-sm transition-transform hover:scale-105 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 disabled:cursor-wait disabled:opacity-60" onClick={() => void removeProfileImage('avatar')}><Icon name={profileImageSaving === 'avatar' ? 'clock' : 'trash'} size={13} /></button>}</div><h3 className="font-display text-xl font-extrabold tracking-[-.025em]">{currentProfile?.name ?? (admin ? 'Admin Persuratan Teknik Lingkungan' : 'Memuat profil…')}</h3><div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted"><span className="inline-flex items-center gap-1.5"><Icon name={admin ? 'brief' : 'grad'} size={16} className="text-brand" />{admin ? 'Administrator' : 'Mahasiswa'}</span><span className="inline-flex items-center gap-1.5"><Icon name="brief" size={16} className="text-brand" />Universitas Singaperbangsa Karawang</span>{!admin && <span className="inline-flex items-center gap-1.5"><Icon name="calendar" size={16} className="text-brand" />Akun terdaftar</span>}</div>{profileImageError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">{profileImageError}</p>}<button type="button" className={`${secondary} mt-4`} onClick={() => setProfileEditing(value => !value)}><Icon name="edit" size={16} />{profileEditing ? 'Tutup edit profil' : 'Edit profil'}</button></div>
         </section>
+        {profileEditing && currentProfile && <ProfileEditor key={`${currentProfile.email}-${currentProfile.avatar_url ?? ''}-${currentProfile.cover_url ?? ''}`} profile={currentProfile} onCancel={() => setProfileEditing(false)} onSave={saveProfile} />}
         <section className="mt-5" aria-labelledby="profile-about"><div className="mb-3 flex items-center gap-2"><span className="h-5 w-1 rounded-full bg-brand" /><h3 id="profile-about" className="font-display text-base font-extrabold">Tentang</h3></div><dl className="grid gap-2.5 sm:grid-cols-2">{profileFields.map(([label, value]) => <div key={label} className="rounded-xl border border-line/80 bg-[#fbfcfb] px-3.5 py-3"><dt className="text-[11px] font-bold tracking-[.08em] text-muted uppercase">{label}</dt><dd className="mt-1 text-sm font-semibold text-ink">{value}</dd></div>)}</dl></section>
-        <section className="mt-5" aria-labelledby="profile-contact"><div className="mb-3 flex items-center gap-2"><span className="h-5 w-1 rounded-full bg-brand" /><h3 id="profile-contact" className="font-display text-base font-extrabold">Kontak</h3></div><div className="flex items-center gap-3 rounded-xl border border-line/80 bg-[#fbfcfb] px-3.5 py-3"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon name="info" size={17} /></span><div><p className="text-xs font-bold tracking-[.08em] text-muted uppercase">Kontak</p><p className="mt-1 text-sm font-semibold text-ink">Belum tersedia</p></div></div></section>
+        <section className="mt-5" aria-labelledby="profile-contact"><div className="mb-3 flex items-center gap-2"><span className="h-5 w-1 rounded-full bg-brand" /><h3 id="profile-contact" className="font-display text-base font-extrabold">Kontak</h3></div><dl className="grid gap-2.5 sm:grid-cols-2"><div className="rounded-xl border border-line/80 bg-[#fbfcfb] px-3.5 py-3"><dt className="text-[11px] font-bold tracking-[.08em] text-muted uppercase">Email</dt><dd className="mt-1 text-sm font-semibold text-ink">{currentProfile?.email ?? 'Belum tersedia'}</dd></div><div className="rounded-xl border border-line/80 bg-[#fbfcfb] px-3.5 py-3"><dt className="text-[11px] font-bold tracking-[.08em] text-muted uppercase">Nomor kontak / WhatsApp</dt><dd className="mt-1 text-sm font-semibold text-ink">{currentProfile?.phone || 'Belum ditambahkan'}</dd></div></dl></section>
       </div>
-        : <><section className="mb-5 rounded-2xl border border-[#d7e7dc] bg-linear-to-br from-[#f2f8f3] to-white p-4 sm:p-5" aria-label="Ringkasan surat"><div className="flex items-start gap-3"><span className={`grid size-12 shrink-0 place-items-center rounded-xl ${services[modal.type].color}`}><Icon name={services[modal.type].icon} size={22} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold tracking-[.1em] text-muted uppercase">Status pengajuan</p><StatusBadge status={modal.status} /></div><h3 className="mt-2 font-display text-lg leading-6 font-extrabold tracking-[-.02em] text-ink">{services[modal.type].name}</h3><p className="mt-2 inline-flex rounded-lg border border-line bg-white px-2.5 py-1 font-mono text-xs font-semibold tracking-wide text-muted">{modal.id}</p></div></div></section>
-        <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">{[['Nama Mahasiswa', modal.name], ['NPM', modal.npm], ['Program Studi', modal.prodi], ['Tanggal Pengajuan', dateText(modal.date)], ...(modal.updated ? [[modal.status === 'Disetujui' ? 'Tanggal Persetujuan' : 'Tanggal Penolakan', dateText(modal.updated)]] : []), ...(modal.target ? [['Instansi Tujuan', modal.target]] : []), ...(modal.purpose ? [['Keperluan', modal.purpose]] : [])].map(([label, value]) => <div key={label} className="min-w-0 rounded-xl border border-line/80 bg-white p-3.5"><dt className="text-[11px] font-bold tracking-[.08em] text-muted uppercase">{label}</dt><dd className="mt-1.5 text-sm leading-5 font-semibold text-ink wrap-break-word">{value}</dd></div>)}</dl>
-        {modal.reason && <div className="mt-4 rounded-xl border border-[#f2c9d0] bg-[#fff2f4] p-4 text-sm text-[#98233d]"><p className="flex items-center gap-2 font-bold"><Icon name="reject" size={18} />Alasan penolakan</p><p className="mt-2 leading-6 wrap-anywhere">{modal.reason}</p></div>}
-        {admin && modal.status === 'Diproses' && <AdminDecision key={modal.id} onDecision={(status, reason) => decide(modal, status, reason)} />}
-        {modal.status === 'Disetujui' && <><button className={`${primary} mt-5 min-h-12 w-full rounded-xl text-base`} onClick={() => download(modal)}><Icon name="download" size={18} />Unduh PDF Contoh</button><p className="mt-2 flex items-start gap-2 text-xs leading-5 text-muted"><Icon name="info" size={15} className="mt-0.5 shrink-0" />PDF yang diunduh merupakan dokumen contoh untuk prototipe.</p></>}</>}
+        : <><section className="mb-5 rounded-2xl border border-[#d7e7dc] bg-linear-to-br from-[#f2f8f3] to-white p-4 sm:p-5" aria-label="Ringkasan surat"><div className="min-w-0"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold tracking-[.1em] text-muted uppercase">Status pengajuan</p><StatusBadge status={modal.status} /></div><h3 className="mt-2 font-display text-lg leading-6 font-extrabold tracking-[-.02em] text-ink">{services[modal.type].name}</h3><p className="mt-2 inline-flex rounded-lg border border-line bg-white px-2.5 py-1 font-mono text-xs font-semibold tracking-wide text-muted">{modal.id}</p></div></section>
+        <section aria-labelledby="detail-student-heading" className="mb-4 rounded-2xl border border-line/90 bg-white p-4 shadow-[0_5px_20px_-16px_#102a4b45] sm:p-5"><div className="mb-3"><h3 id="detail-student-heading" className="text-[13px] font-semibold text-ink">Data mahasiswa</h3></div><dl className="grid gap-3 sm:grid-cols-3 sm:divide-x sm:divide-line">{[['Nama Mahasiswa', modal.name], ['NPM', modal.npm], ['Program Studi', modal.prodi]].map(([label, value]) => <div key={label} className="min-w-0 sm:px-3 first:sm:pl-0 last:sm:pr-0"><dt className="text-[11px] font-semibold tracking-[.04em] text-muted uppercase">{label}</dt><dd className="mt-1 text-[13px] leading-5 font-medium text-ink wrap-break-word">{value || 'Belum tersedia'}</dd></div>)}</dl></section>
+        {modal.reason && <div className="mt-4 rounded-xl border border-danger-border bg-danger-soft p-4 text-sm text-danger-ink"><p className="font-bold">Alasan penolakan</p><p className="mt-2 leading-6 wrap-anywhere">{modal.reason}</p></div>}
+        {admin && modal.status === 'Diproses' && <AdminDecision key={modal.id} onDecision={(status, reason, allowResubmission) => decide(modal, status, reason, allowResubmission)} />}
+        {modal.status === 'Disetujui' && <>{modal.templateUrl ? <button className={`${primary} mt-5 min-h-12 w-full rounded-xl text-base disabled:cursor-wait disabled:opacity-70`} disabled={downloadingId !== null} onClick={() => void handleDownload(modal)}>{downloadingId === modal.id ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : null}{downloadingId === modal.id ? downloadProgress : `Unduh surat${modal.templateName ? ` · ${modal.templateName}` : ''}`}</button> : <p className="mt-5 rounded-lg bg-surface p-3 text-sm text-muted">Admin belum memilih template Word untuk surat ini.</p>}</>}
+        </>}
+    </Modal>}
+    {editingTemplate && <EditTemplateModal template={editingTemplate} onClose={() => setEditingTemplate(null)} onSave={saveTemplate} />}
+    {templateToDelete && <Modal title="Konfirmasi penghapusan" onClose={() => { if (deletingTemplateId === null) setTemplateToDelete(null) }}>
+      <div className="flex items-start gap-3 rounded-xl border border-line bg-[#fbfcfb] p-4">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name="file" size={20} /></span>
+        <div className="min-w-0 pt-0.5"><p className="font-display text-base font-bold leading-5 text-ink wrap-anywhere">{templateToDelete.name}</p><p className="mt-1.5 text-xs leading-5 text-muted">{services[serviceApiTypes.indexOf(templateToDelete.type as typeof serviceApiTypes[number])]?.name ?? 'Semua jenis surat'}</p><p className="mt-1 text-xs text-muted wrap-anywhere">{templateToDelete.original_name}</p></div>
+      </div>
+      <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-danger-soft px-3.5 py-3 text-sm leading-5 text-danger-ink"><Icon name="info" size={17} className="mt-0.5 shrink-0 text-danger" /><p>Template akan dihapus dari daftar dan tidak dapat dipilih untuk pengajuan baru.</p></div>
+      <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+        <button type="button" disabled={deletingTemplateId !== null} className={`${secondary} disabled:cursor-wait disabled:opacity-60`} onClick={() => setTemplateToDelete(null)}>Batal</button>
+        <button type="button" disabled={deletingTemplateId !== null} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-danger-border bg-danger-soft px-4 text-sm font-semibold text-danger-ink transition-colors hover:border-danger-hover hover:bg-danger-hover hover:text-white disabled:cursor-wait disabled:opacity-70" onClick={() => void performDeleteTemplate(templateToDelete)}>{deletingTemplateId === templateToDelete.id ? <><span className="size-4 animate-spin rounded-full border-2 border-danger/25 border-t-danger" />Menghapus…</> : <><Icon name="trash" size={16} />Hapus template</>}</button>
+      </div>
     </Modal>}
   </div>
 }

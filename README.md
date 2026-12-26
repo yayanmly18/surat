@@ -51,9 +51,10 @@ Flowchart menjelaskan proses dari pengajuan sampai keputusan admin:
 - **Styling:** Tailwind CSS v4 melalui plugin Vite, dengan token tema di `src/index.css`.
 - **Entrypoint:** `index.html` memuat `src/main.tsx`; file tersebut mengimpor CSS global dan merender `src/App.tsx`.
 - **UI dan alur aplikasi:** sebagian besar komponen, navigasi, data contoh, dan state prototipe berada di `src/App.tsx`.
-- **Penyimpanan:** role login demo disimpan di `sessionStorage`. Data pengajuan menggunakan state React dan data contoh di memori.
+- **Backend:** Laravel 12 + MySQL di folder `backend/`, menyediakan API JSON versi `/api/v1`, sesi Sanctum, database migrations, role mahasiswa/admin, dan audit keputusan.
+- **Penyimpanan frontend:** UI saat ini masih memakai data contoh dan state React; integrasi UI ke API Laravel dikerjakan setelah fondasi backend.
 
-Saat ini aplikasi adalah **prototipe frontend**. Belum ada API/backend, database, autentikasi sungguhan, pengiriman email reset kata sandi, atau penyimpanan pengajuan permanen. Data pengajuan baru akan kembali ke data contoh ketika halaman dimuat ulang. Tombol masuk hanya mensimulasikan perpindahan ke ruang mahasiswa atau admin.
+Login dan logout UI sudah memakai API Laravel. Halaman pengajuan dan ringkasan masih memakai data contoh dan menjadi langkah integrasi berikutnya. Backend memiliki API pengajuan, keputusan admin, dan migrasi MySQL. Pengiriman email reset perlu SMTP dikonfigurasi sebelum dipakai di produksi.
 
 ## Menjalankan aplikasi
 
@@ -63,6 +64,8 @@ Persyaratan: Node.js dan npm.
 npm install
 npm run dev
 ```
+
+Untuk menyiapkan backend Laravel, ikuti [panduan backend](backend/README.md). Jalankan frontend dan backend pada host `localhost` agar cookie Sanctum bekerja.
 
 Perintah lain:
 
@@ -80,6 +83,7 @@ src/
   main.tsx          # entrypoint React
   App.tsx           # halaman, komponen, navigasi, dan state prototipe
   index.css         # Tailwind, token tema, dan style global
+backend/            # Laravel API dan database migrations
 public/diagram/     # gambar diagram use case dan alur aplikasi
 ```
 

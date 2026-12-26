@@ -13,6 +13,12 @@ logs/
 .tmp-*
 /.figma/design-context/
 .agents/
+!.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/antislop/
+!.agents/skills/antislop/**
 /AGENTS.md
 
 # Platform-managed agentplat state, not project source. In the
